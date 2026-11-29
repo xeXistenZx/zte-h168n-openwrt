@@ -1,0 +1,88 @@
+commit a34490dab3b9409ff1a91a73229bdf67764681d0
+Author:     Caleb James DeLisle <cjd@cjdns.fr>
+AuthorDate: Tue Sep 8 09:01:34 2026 +0000
+Commit:     Caleb James DeLisle <cjd@cjdns.fr>
+CommitDate: Tue Sep 22 15:49:52 2026 +0000
+
+    econet: en751221: add gigabit SoC PHY driver
+    
+    Port 4 of the on-board switch on EN751221 SoCs has a gigabit PHY which
+    is calibrated on startup. Add EcoNet EN751221 SoC GE PHY patchset and
+    Airoha AN7581 and AN7583 patchset upon which it is based.
+    
+    Link: https://lore.kernel.org/netdev/20260826202103.2280645-1-cjd@cjdns.fr
+    
+    Signed-off-by: Caleb James DeLisle <cjd@cjdns.fr>
+
+commit 1fce4be3ad8e752778e82d91c04085248377f717
+Author:     Caleb James DeLisle <cjd@cjdns.fr>
+AuthorDate: Tue Sep 8 10:04:01 2026 +0000
+Commit:     Caleb James DeLisle <cjd@cjdns.fr>
+CommitDate: Tue Sep 22 15:50:01 2026 +0000
+
+    econet: en751221: add SoC FE PHY
+    
+    EcoNet EN751221 SoCs have an onboard switch with 3 FE ports and 1 GE
+    port. Add support for the PHY used in each of the 3 FE ports.
+    
+    Link: https://lore.kernel.org/netdev/20260827065930.2618729-1-cjd@cjdns.fr/
+    
+    Signed-off-by: Caleb James DeLisle <cjd@cjdns.fr>
+
+commit c4bcee9dc5054910f5ee486e8d4dc7a33fa1cc3d
+Author:     Caleb James DeLisle <cjd@cjdns.fr>
+AuthorDate: Wed Sep 9 20:13:19 2026 +0000
+Commit:     Caleb James DeLisle <cjd@cjdns.fr>
+CommitDate: Tue Sep 22 16:02:15 2026 +0000
+
+    econet: add calibration for EN751221 MT7530 MCM PHY
+    
+    The builtin PHY on the EN7530 PHY on the EN751221 needs additional
+    tuning.
+    
+    Signed-off-by: Caleb James DeLisle <cjd@cjdns.fr>
+
+commit b3aa173dab5baa3cb4bd4fa6b0ebdb086500c5f4
+Author:     Caleb James DeLisle <cjd@cjdns.fr>
+AuthorDate: Wed Sep 9 00:47:24 2026 +0000
+Commit:     Caleb James DeLisle <cjd@cjdns.fr>
+CommitDate: Tue Sep 22 16:26:37 2026 +0000
+
+    econet: en751221: add DSA support
+    
+    EN751221 chips are divided into two broad categories, those which
+    have an MCM switch connected (usually having a "G" in the name)
+    and those which don't. All EN751221 chips have a switch on die, this
+    switch has 3x 10/100 ports and 1x gigabit port. The "G" chips have
+    this switch set to 'passthrough' mode and all switching is done on
+    the external MCM switch which has 5x gigabit ports.
+    
+    Add support for both G and FE chips, tested on:
+    nokia_g240g-e smartfiber_xp8421-b tplink_archer-vr1200v-v2
+    zyxel_pmg5617ga chinamobile_gs3101
+    
+    Signed-off-by: Caleb James DeLisle <cjd@cjdns.fr>
+
+commit bc9ba71d53b6ad835f8be1a52dd9c55e145c37e3
+Author:     xeXistenZx <elgamily@gmail.com>
+AuthorDate: Thu Oct 29 05:39:57 2026 +0000
+Commit:     xeXistenZx <elgamily@gmail.com>
+CommitDate: Thu Oct 29 05:39:57 2026 +0000
+
+    H168N: checkpoint recovered v0.3a common source (WIP)
+
+commit 3f26ebc3af8f6d8dafeb34d658f3be82aeea04a3
+Author:     xeXistenZx <elgamily@gmail.com>
+AuthorDate: Thu Oct 29 05:55:19 2026 +0000
+Commit:     xeXistenZx <elgamily@gmail.com>
+CommitDate: Thu Oct 29 05:55:19 2026 +0000
+
+    H168N: persist Ethernet startup and include ethtool
+
+commit a19275e33151e21a3155c440918272cce29017ed
+Author:     xeXistenZx <elgamily@gmail.com>
+AuthorDate: Thu Oct 29 17:21:24 2026 +0000
+Commit:     xeXistenZx <elgamily@gmail.com>
+CommitDate: Thu Oct 29 17:21:24 2026 +0000
+
+    H168N: disable Airoha SPI controller in RAM-only recovery build

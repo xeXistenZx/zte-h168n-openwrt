@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+
+start() {
+    for p in lan1 lan2 lan3 lan4; do
+        [ -d "/sys/class/net/$p" ] || continue
+
+        if ethtool -K "$p" gro off; then
+            logger -t h168n-gro "$p: GRO disabled"
+        else
+            logger -t h168n-gro "$p: configuration failed"
+        fi
+    done
+}

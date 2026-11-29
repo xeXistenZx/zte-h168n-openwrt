@@ -1,0 +1,137 @@
+#!/bin/sh
+
+export PATH=/bin:/sbin
+export HOME=/
+
+exec </dev/console >/dev/console 2>&1
+
+rescue() {
+    echo "BOOTSTRAP FAILURE: $*"
+    echo "Entering UART rescue shell."
+    while :; do
+        /bin/sh
+        sleep 1
+    done
+}
+
+echo "=================================="
+echo " H168N v0.3 USB ROOT BOOTSTRAP"
+echo "=================================="
+
+mount -t proc proc /proc || rescue "proc"
+mount -t sysfs sysfs /sys || rescue "sysfs"
+
+# Keep device nodes outside the initramfs.
+mount -t tmpfs -o mode=0755,size=1m tmpfs /dev ||
+    rescue "dev tmpfs"
+
+mknod -m 600 /dev/console c 5 1
+mknod -m 666 /dev/null c 1 3
+mknod -m 666 /dev/tty c 5 0
+mknod -m 600 /dev/ttyS0 c 4 64
+mknod -m 666 /dev/zero c 1 5
+mknod -m 666 /dev/random c 1 8
+mknod -m 666 /dev/urandom c 1 9
+mknod -m 666 /dev/ptmx c 5 2
+mkdir -p /dev/pts
+
+MOD=/lib/modules/6.18.52
+
+loadmod() {
+    echo "Loading $1..."
+    /sbin/insmod "$MOD/$1.ko" ||
+        rescue "module $1"
+}
+
+loadmod usb-common
+loadmod nls_base
+loadmod usbcore
+loadmod xhci-hcd
+loadmod xhci-plat-hcd
+loadmod xhci-mtk-hcd
+loadmod scsi_common
+loadmod scsi_mod
+loadmod sd_mod
+loadmod usb-storage
+loadmod mbcache
+loadmod jbd2
+loadmod ext4
+
+echo "Waiting for USB root..."
+
+EXPECTED="H168N_USBROOT_cc46032f-4334-4979-8d4c-7882d2865df8"
+
+i=0
+found=0
+
+while [ "$i" -lt 30 ]; do
+    for sysdev in /sys/class/block/sd*1; do
+        [ -f "$sysdev/dev" ] || continue
+
+        name=${sysdev##*/}
+        mm=$(cat "$sysdev/dev")
+        major=${mm%:*}
+        minor=${mm#*:}
+
+        node="/dev/$name"
+
+        [ -b "$node" ] ||
+            mknod "$node" b "$major" "$minor"
+
+        if mount -t ext4 -o ro,noload "$node" /newroot 2>/dev/null; then
+            marker=$(cat /newroot/etc/h168n-usbroot-id 2>/dev/null)
+
+            if [ "$marker" = "$EXPECTED" ] &&
+               [ -x /newroot/bin/sh ] &&
+               [ -x /newroot/sbin/init ]; then
+                echo "Verified USB root: $node"
+                found=1
+                break
+            fi
+
+            umount /newroot
+        fi
+    done
+
+    [ "$found" -eq 1 ] && break
+
+    sleep 1
+    i=$((i + 1))
+done
+
+[ "$found" -eq 1 ] || rescue "USB root not found"
+
+echo "USB root verified."
+echo "Preparing writable OpenWrt root..."
+
+umount /newroot || rescue "unmounting verified root"
+
+mount -t ext4 -o rw,noatime "$node" /newroot ||
+    rescue "mounting USB root read-write"
+
+[ "$(cat /newroot/etc/h168n-usbroot-id)" = "$EXPECTED" ] ||
+    rescue "USB marker changed"
+
+mount -t tmpfs -o size=8m,mode=1777 tmpfs /newroot/tmp ||
+    rescue "mounting RAM-backed /tmp"
+
+echo "Selecting conservative TX qdisc for baseline..."
+echo pfifo_fast > /proc/sys/net/core/default_qdisc ||
+    rescue "setting default qdisc"
+
+cat /proc/sys/net/core/default_qdisc
+
+echo "Preparing root handover..."
+
+mount -o move /proc /newroot/proc ||
+    rescue "moving proc"
+
+mount -o move /sys /newroot/sys ||
+    rescue "moving sysfs"
+
+mount -o move /dev /newroot/dev ||
+    rescue "moving dev"
+
+echo "Executing switch_root to full OpenWrt init..."
+
+exec /sbin/switch_root -c /dev/console /newroot /sbin/init

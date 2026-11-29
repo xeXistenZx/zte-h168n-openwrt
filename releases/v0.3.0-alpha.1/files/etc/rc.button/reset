@@ -1,0 +1,13 @@
+#!/bin/sh
+
+# H168N v0.3 RAM-only release.
+# Never erase or reset any filesystem.
+
+logger -t h168n-button "reset: $ACTION duration=${SEEN:-0}"
+
+if [ "$ACTION" = "released" ] && [ "${SEEN:-0}" -lt 1 ]; then
+    sync
+    reboot
+fi
+
+exit 0

@@ -1,0 +1,5 @@
+Repository: https://github.com/cjdelisle/econet_eth.git
+Revision: df20a0548c9142ef80ee613a81da90885b57e6c5
+Source date: 2026-09-22
+Source archive SHA256:
+040b717d8e096278c2eeac1519ef3fb988a19fb2e317127a273d938f6e5fcf36
