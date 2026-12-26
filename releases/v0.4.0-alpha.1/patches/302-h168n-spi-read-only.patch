@@ -1,0 +1,101 @@
+--- a/drivers/spi/spi-en7523.c
++++ b/drivers/spi/spi-en7523.c
+@@ -232,11 +232,89 @@
+ 	return _ENSPI_MAX_XFER;
+ }
+ 
++
++/*
++ * H168N NOR-RO-02:
++ * Restrict SPI transactions to known single-bit NOR reads.
++ * Validate the entire message before asserting chip select.
++ */
++static bool en7523_nor_read_allowed(struct spi_message *msg)
++{
++	struct spi_transfer *xfer;
++	const u8 *tx;
++	unsigned int header_len = 0;
++	unsigned int expected_len;
++	bool reading = false;
++	u8 opcode = 0;
++
++	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
++		if (!xfer->len || xfer->len > _ENSPI_MAX_XFER)
++			return false;
++
++		if (xfer->cs_change)
++			return false;
++
++		if (xfer->tx_buf && !xfer->rx_buf) {
++			if (reading || xfer->tx_nbits != SPI_NBITS_SINGLE)
++				return false;
++
++			tx = xfer->tx_buf;
++
++			if (!header_len)
++				opcode = tx[0];
++
++			header_len += xfer->len;
++
++			if (header_len > 5)
++				return false;
++
++		} else if (xfer->rx_buf && !xfer->tx_buf) {
++			if (!header_len || xfer->rx_nbits != SPI_NBITS_SINGLE)
++				return false;
++
++			reading = true;
++		} else {
++			return false;
++		}
++	}
++
++	if (!reading)
++		return false;
++
++	switch (opcode) {
++	case 0x9f: /* JEDEC identification */
++	case 0x05: /* Status register 1 */
++	case 0x35: /* Status register 2 */
++	case 0x15: /* Status register 3 */
++		expected_len = 1;
++		break;
++	case 0x03: /* Read data */
++		expected_len = 4;
++		break;
++	case 0x0b: /* Fast read */
++	case 0x5a: /* Read SFDP */
++		expected_len = 5;
++		break;
++	default:
++		return false;
++	}
++
++	return header_len == expected_len;
++}
++
+ static int transfer_one_message(struct spi_controller *ctrl, struct spi_message *msg)
+ {
+ 	struct spi_transfer *xfer;
+ 	int next_xfer_is_rx = 0;
+ 
++
++	if (!en7523_nor_read_allowed(msg)) {
++		msg->actual_length = 0;
++		msg->status = -EPERM;
++		spi_finalize_current_message(ctrl);
++		return 0;
++	}
++
+ 	manual_begin_cmd();
+ 	set_cs(0);
+ 	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
+@@ -281,7 +359,7 @@
+ 
+ 	ctrl->dev.of_node = pdev->dev.of_node;
+ 	ctrl->flags = SPI_CONTROLLER_HALF_DUPLEX;
+-	ctrl->mode_bits = SPI_RX_DUAL | SPI_TX_DUAL;
++	ctrl->mode_bits = 0;
+ 	ctrl->max_transfer_size = max_transfer_size;
+ 	ctrl->transfer_one_message = transfer_one_message;
+ 	err = devm_spi_register_controller(&pdev->dev, ctrl);

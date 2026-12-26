@@ -1,0 +1,514 @@
+--- a/drivers/spi/spi-en7523.c
++++ b/drivers/spi/spi-en7523.c
+@@ -4,6 +4,15 @@
+ #include <linux/platform_device.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/spi/spi.h>
++#include <linux/of.h>
++
++#include "h168n_overlay_policy.h"
++
++struct en7523_rfi_state {
++	bool audit_enabled;
++	bool checked;
++	u32 overlay_start;
++};
+ 
+ 
+ #define ENSPI_READ_IDLE_EN			0x0004
+@@ -302,6 +311,126 @@
+ 	return header_len == expected_len;
+ }
+ 
++
++/*
++ * NOR-RFI-AUDIT-01
++ *
++ * Use the existing single-bit NOR read transaction
++ * path to inspect the installed firmware.
++ *
++ * This callback performs READ DATA (0x03) only.
++ */
++static int en7523_rfi_read(void *context, hp_u32 offset,
++			  hp_u8 *buffer, hp_u32 length)
++{
++	u8 command[4] = {
++		0x03,
++		offset >> 16,
++		offset >> 8,
++		offset
++	};
++
++	struct spi_transfer tx = {
++		.tx_buf = command,
++		.len = sizeof(command),
++		.tx_nbits = SPI_NBITS_SINGLE,
++	};
++
++	struct spi_transfer rx = {
++		.rx_buf = buffer,
++		.len = length,
++		.rx_nbits = SPI_NBITS_SINGLE,
++	};
++
++	(void)context;
++
++	if (!length || length > _ENSPI_MAX_XFER ||
++	    offset >= HP_CAPACITY ||
++	    length > HP_CAPACITY - offset)
++		return -EINVAL;
++
++	manual_begin_cmd();
++	set_cs(0);
++
++	xfer_write(&tx, 1);
++	xfer_read(&rx);
++
++	set_cs(1);
++	manual_end_cmd();
++
++	return 0;
++}
++
++/*
++ * Perform the audit once, while the SPI controller
++ * is serialised and after a normal read transaction.
++ *
++ * HP_CAPACITY is the expected board geometry.
++ * This is not yet hardware capacity authorisation.
++ */
++static void en7523_rfi_audit(struct spi_controller *ctrl)
++{
++	struct en7523_rfi_state *state =
++		spi_controller_get_devdata(ctrl);
++
++	if (!state->audit_enabled || state->checked)
++		return;
++
++	state->checked = true;
++
++	if (hp_detect(en7523_rfi_read, NULL,
++		      HP_CAPACITY, true,
++		      &state->overlay_start)) {
++
++		dev_info(&ctrl->dev,
++			 "RFI AUDIT: valid layout, overlay 0x%08x-0x%08x; writes blocked\n",
++			 state->overlay_start, HP_CAPACITY);
++
++	} else {
++
++		state->overlay_start = 0;
++
++		dev_info(&ctrl->dev,
++			 "RFI AUDIT: no valid RFI layout; read-only enforced\n");
++	}
++}
++
++/*
++ * Evaluate candidate write messages.
++ * This function does not execute any flash command.
++ */
++static bool en7523_rfi_audit_mutation(
++	struct spi_controller *ctrl,
++	struct spi_message *msg)
++{
++	struct en7523_rfi_state *state =
++		spi_controller_get_devdata(ctrl);
++
++	struct spi_transfer *xfer;
++	u8 command[260];
++	unsigned int length = 0;
++
++	if (!state->audit_enabled || !state->overlay_start)
++		return false;
++
++	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
++
++		if (!xfer->len ||
++		    xfer->len > sizeof(command)-length ||
++		    !xfer->tx_buf || xfer->rx_buf ||
++		    xfer->tx_nbits != SPI_NBITS_SINGLE ||
++		    xfer->cs_change || xfer->cs_off)
++			return false;
++
++		memcpy(command+length, xfer->tx_buf, xfer->len);
++
++		length += xfer->len;
++	}
++
++	return hp_mutation_allowed(
++		state->overlay_start, command, length);
++}
++
+ static int transfer_one_message(struct spi_controller *ctrl, struct spi_message *msg)
+ {
+ 	struct spi_transfer *xfer;
+@@ -309,6 +438,11 @@
+ 
+ 
+ 	if (!en7523_nor_read_allowed(msg)) {
++
++		if (en7523_rfi_audit_mutation(ctrl, msg))
++			dev_info_ratelimited(&ctrl->dev,
++				"RFI AUDIT: valid mutation candidate blocked\n");
++
+ 		msg->actual_length = 0;
+ 		msg->status = -EPERM;
+ 		spi_finalize_current_message(ctrl);
+@@ -332,6 +466,8 @@
+ 	set_cs(1);
+ 	manual_end_cmd();
+ 
++	en7523_rfi_audit(ctrl);
++
+ 	msg->status = 0;
+ 	spi_finalize_current_message(ctrl);
+ 
+@@ -341,13 +477,19 @@
+ static int spi_probe(struct platform_device *pdev)
+ {
+ 	struct spi_controller *ctrl;
++	struct en7523_rfi_state *state;
+ 	int err;
+ 
+-	ctrl = devm_spi_alloc_host(&pdev->dev, 0);
++	ctrl = devm_spi_alloc_host(&pdev->dev, sizeof(*state));
+ 	if (!ctrl) {
+ 		dev_err(&pdev->dev, "Error allocating SPI controller\n");
+ 		return -ENOMEM;
+ 	}
++
++	state = spi_controller_get_devdata(ctrl);
++
++	state->audit_enabled = of_property_read_bool(
++		pdev->dev.of_node, "zte,rfi-overlay-audit");
+ 
+ 	iobase = devm_platform_get_and_ioremap_resource(pdev, 0, NULL);
+ 	if (IS_ERR(iobase)) {
+--- /dev/null
++++ b/drivers/spi/h168n_overlay_policy.h
+@@ -0,0 +1,324 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#ifndef H168N_OVERLAY_POLICY_H
++#define H168N_OVERLAY_POLICY_H
++
++#ifdef __KERNEL__
++#include <linux/types.h>
++
++typedef u8 hp_u8;
++typedef u32 hp_u32;
++typedef u64 hp_u64;
++
++#else
++#include <stdint.h>
++#include <stdbool.h>
++#include <stddef.h>
++
++typedef uint8_t hp_u8;
++typedef uint32_t hp_u32;
++typedef uint64_t hp_u64;
++#endif
++
++#define HP_CAPACITY       0x800000U
++#define HP_SECTOR         0x10000U
++#define HP_PAGE           256U
++
++#define HP_KERNEL_START   0x40000U
++#define HP_KERNEL_ALLOC   0x2a0000U
++
++#define HP_ROOTFS_START   0x2e0000U
++#define HP_ROOTFS_ALLOC   0x4e0000U
++
++typedef int (*hp_read_fn)(
++    void *context,
++    hp_u32 offset,
++    hp_u8 *buffer,
++    hp_u32 length
++);
++
++static hp_u32 hp_be32(const hp_u8 *p)
++{
++    return ((hp_u32)p[0] << 24)
++         | ((hp_u32)p[1] << 16)
++         | ((hp_u32)p[2] << 8)
++         | p[3];
++}
++
++static hp_u64 hp_le64(const hp_u8 *p)
++{
++    hp_u64 value = 0;
++    unsigned int i;
++
++    for (i = 0; i < 8; i++)
++        value |= (hp_u64)p[i] << (8 * i);
++
++    return value;
++}
++
++static hp_u32 hp_align(hp_u32 n)
++{
++    return (n + HP_SECTOR - 1)
++           & ~(HP_SECTOR - 1);
++}
++
++static hp_u32 hp_crc_update(
++    hp_u32 crc,
++    const hp_u8 *data,
++    hp_u32 length
++)
++{
++    hp_u32 i;
++    unsigned int bit;
++
++    for (i = 0; i < length; i++) {
++
++        crc ^= data[i];
++
++        for (bit = 0; bit < 8; bit++)
++            crc = (crc >> 1)
++                ^ (0xedb88320U & (0U - (crc & 1U)));
++    }
++
++    return crc;
++}
++
++static bool hp_crc_range(
++    hp_read_fn read,
++    void *context,
++    hp_u32 offset,
++    hp_u32 length,
++    hp_u32 expected
++)
++{
++    hp_u8 buffer[256];
++    hp_u32 crc = 0xffffffffU;
++
++    if (offset > HP_CAPACITY ||
++        length > HP_CAPACITY - offset)
++        return false;
++
++    while (length) {
++
++        hp_u32 chunk = length;
++
++        if (chunk > sizeof(buffer))
++            chunk = sizeof(buffer);
++
++        if (read(context, offset, buffer, chunk))
++            return false;
++
++        crc = hp_crc_update(crc, buffer, chunk);
++
++        offset += chunk;
++        length -= chunk;
++    }
++
++    return (crc ^ 0xffffffffU) == expected;
++}
++
++/*
++ * Detect a valid Max Storage RFI installation.
++ * A failed check always leaves overlay_start at zero.
++ */
++
++static bool hp_detect(
++    hp_read_fn read,
++    void *context,
++    hp_u32 capacity,
++    bool persistent_enabled,
++    hp_u32 *overlay_start
++)
++{
++    hp_u8 h[256];
++    hp_u8 sb[96];
++
++    hp_u32 klen, koff;
++    hp_u32 rlen, roff;
++    hp_u32 overlay;
++    hp_u64 bytes_used;
++
++    *overlay_start = 0;
++
++    if (!persistent_enabled || capacity != HP_CAPACITY)
++        return false;
++
++    if (read(context, HP_KERNEL_START, h, sizeof(h)))
++        return false;
++
++    if (hp_be32(h) != 0x99999999U ||
++        hp_be32(h+4) != 0x44444444U ||
++        hp_be32(h+8) != 0x55555555U ||
++        hp_be32(h+12) != 0xaaaaaaaaU)
++        return false;
++
++    if (hp_be32(h+0x10) != 0x28U)
++        return false;
++
++    if ((hp_crc_update(
++             0xffffffffU, h+0x3c, 164
++         ) ^ 0xffffffffU) != hp_be32(h+0xe0))
++        return false;
++
++    if (hp_be32(h+0x40) != 0 ||
++        hp_be32(h+0x44) != 0xffffU ||
++        hp_be32(h+0x48) != 0x1401U)
++        return false;
++
++    if (h[0x68] || h[0x69])
++        return false;
++
++    if (hp_be32(h+0x88) != HP_KERNEL_START ||
++        hp_be32(h+0x8c) != HP_KERNEL_ALLOC ||
++        hp_be32(h+0x90) != HP_ROOTFS_START ||
++        hp_be32(h+0x94) != HP_ROOTFS_ALLOC)
++        return false;
++
++    if (hp_be32(h+0xf4) == 0xffffffffU)
++        return false;
++
++    klen = hp_be32(h+0x70);
++    koff = hp_be32(h+0x74);
++
++    rlen = hp_be32(h+0x7c);
++    roff = hp_be32(h+0x80);
++
++    if (koff != 0x100U ||
++        roff != HP_ROOTFS_START - HP_KERNEL_START)
++        return false;
++
++    if (klen < 13 || klen > HP_KERNEL_ALLOC-koff)
++        return false;
++
++    if (rlen < sizeof(sb) || rlen > HP_ROOTFS_ALLOC)
++        return false;
++
++    if (read(context, HP_ROOTFS_START, sb, sizeof(sb)))
++        return false;
++
++    if (sb[0] != 'h' || sb[1] != 's' ||
++        sb[2] != 'q' || sb[3] != 's')
++        return false;
++
++    if (sb[28] != 4 || sb[29] != 0)
++        return false;
++
++    bytes_used = hp_le64(sb+40);
++
++    if (bytes_used < sizeof(sb) || bytes_used > rlen)
++        return false;
++
++    overlay = hp_align(
++        HP_ROOTFS_START + (hp_u32)bytes_used
++    );
++
++    if (overlay != hp_align(HP_ROOTFS_START+rlen))
++        return false;
++
++    if (overlay <= HP_ROOTFS_START ||
++        overlay >= HP_CAPACITY)
++        return false;
++
++    if (!hp_crc_range(
++        read, context,
++        HP_KERNEL_START+koff, klen,
++        hp_be32(h+0x78)))
++        return false;
++
++    if (!hp_crc_range(
++        read, context,
++        HP_ROOTFS_START, rlen,
++        hp_be32(h+0x84)))
++        return false;
++
++    *overlay_start = overlay;
++
++    return true;
++}
++
++/*
++ * Validate the complete address range.
++ * Subtraction avoids end-address overflow.
++ */
++
++static bool hp_inside(
++    hp_u32 overlay,
++    hp_u32 address,
++    hp_u32 length
++)
++{
++    if (!overlay || !length)
++        return false;
++
++    if (address < overlay || address >= HP_CAPACITY)
++        return false;
++
++    return length <= HP_CAPACITY-address;
++}
++
++/*
++ * Validate one complete, transmit-only SPI command.
++ * Message framing is checked separately by the driver.
++ */
++
++static bool hp_mutation_allowed(
++    hp_u32 overlay,
++    const hp_u8 *cmd,
++    hp_u32 length
++)
++{
++    hp_u32 address;
++    hp_u32 payload;
++
++    if (overlay <= HP_ROOTFS_START ||
++        overlay >= HP_CAPACITY ||
++        overlay % HP_SECTOR)
++        return false;
++
++    if (!cmd || !length)
++        return false;
++
++    switch (cmd[0]) {
++
++    case 0x06: /* Write enable */
++    case 0x04: /* Write disable */
++
++        return length == 1;
++
++    case 0x02: /* Page program */
++
++        if (length < 5 || length > HP_PAGE+4)
++            return false;
++
++        address = ((hp_u32)cmd[1] << 16)
++                | ((hp_u32)cmd[2] << 8)
++                | cmd[3];
++
++        payload = length-4;
++
++        if ((address % HP_PAGE) + payload > HP_PAGE)
++            return false;
++
++        return hp_inside(overlay, address, payload);
++
++    case 0xd8: /* 64 KiB sector erase */
++
++        if (length != 4)
++            return false;
++
++        address = ((hp_u32)cmd[1] << 16)
++                | ((hp_u32)cmd[2] << 8)
++                | cmd[3];
++
++        if (address % HP_SECTOR)
++            return false;
++
++        return hp_inside(overlay, address, HP_SECTOR);
++
++    default:
++
++        return false;
++    }
++}
++
++#endif

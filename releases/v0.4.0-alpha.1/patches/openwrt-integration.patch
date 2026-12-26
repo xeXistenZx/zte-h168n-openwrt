@@ -1,0 +1,2718 @@
+diff --git a/files/etc/config/network b/files/etc/config/network
+new file mode 100644
+index 0000000000..c9466b639d
+--- /dev/null
++++ b/files/etc/config/network
+@@ -0,0 +1,19 @@
++config interface 'loopback'
++    option device 'lo'
++    option proto 'static'
++    option ipaddr '127.0.0.1'
++    option netmask '255.0.0.0'
++
++config device
++    option name 'br-lan'
++    option type 'bridge'
++    list ports 'lan1'
++    list ports 'lan2'
++    list ports 'lan3'
++    list ports 'lan4'
++
++config interface 'lan'
++    option device 'br-lan'
++    option proto 'static'
++    option ipaddr '192.168.1.1'
++    option netmask '255.255.255.0'
+diff --git a/files/etc/init.d/h168n-ethernet b/files/etc/init.d/h168n-ethernet
+new file mode 100755
+index 0000000000..ecbec0899f
+--- /dev/null
++++ b/files/etc/init.d/h168n-ethernet
+@@ -0,0 +1,36 @@
++#!/bin/sh /etc/rc.common
++
++START=12
++
++start() {
++    echo pfifo_fast > /proc/sys/net/core/default_qdisc
++
++    for m in mt7530 mt7530-mmio econet-eth; do
++        mod="$(echo "$m" | tr '-' '_')"
++        [ -d "/sys/module/$mod" ] && continue
++
++        insmod "/lib/modules/$(uname -r)/$m.ko" || {
++            echo "H168N: failed to load $m" >&2
++            return 1
++        }
++    done
++
++    for q in /sys/class/net/eth0/queues/tx-*/byte_queue_limits; do
++        [ -w "$q/limit_min" ] || continue
++        echo 32768 > "$q/limit_min"
++    done
++
++    # Accepted GRO-off experiment. Explicitly report missing tooling/failures.
++    if command -v ethtool >/dev/null 2>&1; then
++        for p in lan1 lan2 lan3 lan4; do
++            if [ ! -d "/sys/class/net/$p" ]; then
++                echo "H168N: warning: missing $p for GRO configuration" >&2
++                continue
++            fi
++            ethtool -K "$p" gro off || \
++                echo "H168N: warning: GRO-off failed on $p" >&2
++        done
++    else
++        echo "H168N: warning: ethtool unavailable; GRO not configured" >&2
++    fi
++}
+diff --git a/files/etc/init.d/h168n-gro b/files/etc/init.d/h168n-gro
+new file mode 100755
+index 0000000000..33240e4b8a
+--- /dev/null
++++ b/files/etc/init.d/h168n-gro
+@@ -0,0 +1,15 @@
++#!/bin/sh /etc/rc.common
++
++START=99
++
++start() {
++    for p in lan1 lan2 lan3 lan4; do
++        [ -d "/sys/class/net/$p" ] || continue
++
++        if ethtool -K "$p" gro off; then
++            logger -t h168n-gro "$p: GRO disabled"
++        else
++            logger -t h168n-gro "$p: configuration failed"
++        fi
++    done
++}
+diff --git a/files/etc/rc.button/reset b/files/etc/rc.button/reset
+new file mode 100755
+index 0000000000..95a894d6c8
+--- /dev/null
++++ b/files/etc/rc.button/reset
+@@ -0,0 +1,13 @@
++#!/bin/sh
++
++# H168N v0.3 RAM-only release.
++# Never erase or reset any filesystem.
++
++logger -t h168n-button "reset: $ACTION duration=${SEEN:-0}"
++
++if [ "$ACTION" = "released" ] && [ "${SEEN:-0}" -lt 1 ]; then
++    sync
++    reboot
++fi
++
++exit 0
+diff --git a/files/etc/rc.d/S12h168n-ethernet b/files/etc/rc.d/S12h168n-ethernet
+new file mode 120000
+index 0000000000..245bab5e06
+--- /dev/null
++++ b/files/etc/rc.d/S12h168n-ethernet
+@@ -0,0 +1 @@
++../init.d/h168n-ethernet
+\ No newline at end of file
+diff --git a/files/etc/rc.d/S99h168n-gro b/files/etc/rc.d/S99h168n-gro
+new file mode 120000
+index 0000000000..bea23fff42
+--- /dev/null
++++ b/files/etc/rc.d/S99h168n-gro
+@@ -0,0 +1 @@
++../init.d/h168n-gro
+\ No newline at end of file
+diff --git a/files/etc/sysctl.d/99-h168n-memory.conf b/files/etc/sysctl.d/99-h168n-memory.conf
+new file mode 100644
+index 0000000000..247f276298
+--- /dev/null
++++ b/files/etc/sysctl.d/99-h168n-memory.conf
+@@ -0,0 +1 @@
++vm.min_free_kbytes=4096
+diff --git a/files/lib/preinit/05_h168n_qdisc b/files/lib/preinit/05_h168n_qdisc
+new file mode 100644
+index 0000000000..d3f1fcccb0
+--- /dev/null
++++ b/files/lib/preinit/05_h168n_qdisc
+@@ -0,0 +1,6 @@
++h168n_early_qdisc() {
++    [ -w /proc/sys/net/core/default_qdisc ] &&
++        echo pfifo_fast > /proc/sys/net/core/default_qdisc
++}
++
++boot_hook_add preinit_main h168n_early_qdisc
+diff --git a/package/kernel/econet-eth/Makefile b/package/kernel/econet-eth/Makefile
+index 7bc69668ef..244c3f4e7b 100644
+--- a/package/kernel/econet-eth/Makefile
++++ b/package/kernel/econet-eth/Makefile
+@@ -20,7 +20,6 @@ define KernelPackage/econet-eth
+     $(PKG_BUILD_DIR)/mt7530.ko \
+     $(PKG_BUILD_DIR)/mt7530-mmio.ko \
+     $(PKG_BUILD_DIR)/mt7530-mdio.ko
+-  AUTOLOAD:=$(call AutoLoad,90,econet-eth mt7530 mt7530-mdio mt7530-mmio)
+ endef
+ 
+ define KernelPackage/econet-eth/description
+diff --git a/package/kernel/econet-eth/patches/001-h168n-v03-final.patch b/package/kernel/econet-eth/patches/001-h168n-v03-final.patch
+new file mode 100644
+index 0000000000..4a9dfab9a2
+--- /dev/null
++++ b/package/kernel/econet-eth/patches/001-h168n-v03-final.patch
+@@ -0,0 +1,1325 @@
++diff -ruN a/econet_eth.c b/econet_eth.c
++--- a/econet_eth.c	2026-09-22 06:36:22.000000000 +0100
+++++ b/econet_eth.c	2026-10-31 02:45:51.789933181 +0000
++@@ -409,6 +409,20 @@
++ 
++ 	eth->debug = en75_debugfs_init(&debug_conf);
++ 
+++	/* Diagnostic only: capture the LAN GDM congestion feedback settings.
+++	 * This reads an already mapped register; it does not modify hardware.
+++	 */
+++	{
+++		struct g1_cport_cfg cport =
+++			en75_rreg(&regs->port0.regs.g1_cport_cfg);
+++
+++		dev_info(&pdev->dev,
+++			 "GDM1 CPORT_CFG=0x%08x PORT_XFC=%u QUEUE_XFC=%u\n",
+++			 cport.word,
+++			 (unsigned int)is_gdm_g1_cport_cfg_port_xfc(&cport),
+++			 (unsigned int)is_gdm_g1_cport_cfg_queue_xfc(&cport));
+++	}
+++
++ 	/* Configure the MT7530 as a dumb switch, unless it is managed by DSA */
++ 	if (eth->has_switch_regs) {
++ 		en75_wreg(EN75_PMCR_CONFIG, &regs->switch_regs[MT753X_PMCR_P(5) / 4]);
++diff -ruN a/econet_eth_debug.c b/econet_eth_debug.c
++--- a/econet_eth_debug.c	2026-09-22 06:36:22.000000000 +0100
+++++ b/econet_eth_debug.c	2026-11-05 23:15:36.647416842 +0000
++@@ -1,3 +1,6 @@
+++/* H168N_OPTIONAL_DEBUGFS: optional DebugFS support. */
+++#include "econet_eth.h"
+++#ifdef CONFIG_DEBUG_FS
++ // SPDX-License-Identifier: GPL-2.0-only
++ #include <linux/debugfs.h>
++ #include <linux/seq_file.h>
++@@ -433,8 +436,18 @@
++ 				   irq->desc[j].chain,
++ 				   en75_irq_purpose_type_str(irq->desc[j].type));
++ 		}
++-	}
++-	return 0;
+++        if (irq->counters) {
+++            u32 *c = irq->counters;
+++
+++            seq_printf(m,
+++                "# IRQPROFILE irq %d entries %u "
+++                "empty %u masked_empty %u raw_zero %u "
+++                "samples %u sample_ns %u\n",
+++                i, c[19], c[20], c[21],
+++                c[22], c[23], c[24]);
+++        }
+++    }
+++    return 0;
++ }
++ 
++ static int en75_interrupts_open(struct inode *inode, struct file *file)
++@@ -527,10 +540,161 @@
++ 	.release = single_release,
++ };
++ 
+++/* Snapshot-style diagnostics. Counters are cumulative since module load. */
+++static int en75_tx_path_stats_show(struct seq_file *m, void *v)
+++{
+++	struct en75_tx_path_stats *s = m->private;
+++
+++#define TXSTAT(field) seq_printf(m, #field " %d\n", atomic_read(&s->field))
+++	TXSTAT(xmit_calls);
+++	TXSTAT(xmit_busy_no_head);
+++	TXSTAT(xmit_busy_no_next);
+++	TXSTAT(xmit_dma_map_fail);
+++	TXSTAT(xmit_submitted);
+++	TXSTAT(xmit_full_after_submit);
+++	TXSTAT(tx_napi_polls);
+++	TXSTAT(tx_timer_fired);
+++	TXSTAT(tx_done_irq_seen);
+++	TXSTAT(tx_napi_empty);
+++	TXSTAT(tx_shared_wake_scans);
+++	TXSTAT(tx_shared_wake_actual);
+++	TXSTAT(doneq_entries);
+++	TXSTAT(doneq_empty_marker);
+++	TXSTAT(done_bad_qid);
+++	TXSTAT(done_bad_ring);
+++	TXSTAT(done_bad_index);
+++	TXSTAT(done_bad_status);
+++	TXSTAT(done_valid);
+++	TXSTAT(done_wake_queue);
+++	TXSTAT(tx_napi_complete_calls);
+++	TXSTAT(tx_napi_precomplete_missed);
+++	TXSTAT(tx_napi_complete_false);
+++	seq_printf(m, "# TXHOT samples %u total_ns %u dma_ns %u arm_ns %u timer_sched_seen %u\n",
+++		   (u32)atomic_read(&s->prof_xmit_samples),
+++		   (u32)atomic_read(&s->prof_xmit_sample_ns),
+++		   (u32)atomic_read(&s->prof_dma_sample_ns),
+++		   (u32)atomic_read(&s->prof_arm_sample_ns),
+++		   (u32)atomic_read(&s->prof_timer_sched_seen));
+++	seq_printf(m,
+++		   "# EXTRA kick_samples %u kick_ns %u "
+++		   "wake_samples %u wake_ns %u\n",
+++		   (u32)atomic_read(&s->prof_kick_samples),
+++		   (u32)atomic_read(&s->prof_kick_sample_ns),
+++		   (u32)atomic_read(&s->prof_wake_samples),
+++		   (u32)atomic_read(&s->prof_wake_sample_ns));
+++#undef TXSTAT
+++	{
+++		struct en75_tx_path_stats *tx_stats = m->private;
+++		seq_printf(m, "# TXPROF napi_us %d\n",
+++			   atomic_read(&tx_stats->prof_tx_napi_us));
+++	}
+++	return 0;
+++}
+++
+++static int en75_tx_path_stats_open(struct inode *inode, struct file *file)
+++{
+++	return single_open(file, en75_tx_path_stats_show, inode->i_private);
+++}
+++
+++static const struct file_operations en75_tx_path_stats_fops = {
+++	.owner = THIS_MODULE,
+++	.open = en75_tx_path_stats_open,
+++	.read = seq_read,
+++	.llseek = seq_lseek,
+++	.release = single_release,
+++};
+++
+++/* K10.96 observation-only RX statistics, cumulative since module load. */
+++static int en75_rx_path_stats_show(struct seq_file *m, void *v)
+++{
+++	struct en75_rx_path_stats *s = m->private;
+++	int i;
+++
+++	seq_puts(m, "chain napi_polls packets_processed full_budget_polls "
+++		 "max_batch refill_calls refill_buffers refill_failures\n");
+++	for (i = 0; i < QDMA_NUM_CHAINS; i++) {
+++		seq_printf(m, "%d %u %u %u %u %u %u %u\n", i,
+++			   READ_ONCE(s[i].napi_polls),
+++			   READ_ONCE(s[i].packets_processed),
+++			   READ_ONCE(s[i].full_budget_polls),
+++			   READ_ONCE(s[i].max_batch),
+++			   READ_ONCE(s[i].refill_calls),
+++			   READ_ONCE(s[i].refill_buffers),
+++			   READ_ONCE(s[i].refill_failures));
+++	}
+++	seq_puts(m, "# RXIRQ chain watchdog_ticks watchdog_pending "
+++		 "irq_rx_done napi_rearmed rearm_pending\n");
+++	for (i = 0; i < QDMA_NUM_CHAINS; i++) {
+++		seq_printf(m, "# RXIRQ %d %u %u %u %u %u\n", i,
+++			   READ_ONCE(s[i].watchdog_ticks),
+++			   READ_ONCE(s[i].watchdog_pending),
+++			   READ_ONCE(s[i].irq_rx_done),
+++			   READ_ONCE(s[i].napi_rearmed),
+++			   READ_ONCE(s[i].rearm_pending));
+++	}
+++	seq_puts(m, "# RXSTATE chain watchdog_sched_new "
+++		 "watchdog_sched_busy napi_missed_before_complete "
+++		 "napi_complete_false watchdog_skip_scheduled\n");
+++	for (i = 0; i < QDMA_NUM_CHAINS; i++) {
+++		seq_printf(m, "# RXSTATE %d %u %u %u %u %u\n", i,
+++			   READ_ONCE(s[i].watchdog_sched_new),
+++			   READ_ONCE(s[i].watchdog_sched_busy),
+++			   READ_ONCE(s[i].napi_missed_before_complete),
+++			   READ_ONCE(s[i].napi_complete_false),
+++			   READ_ONCE(s[i].watchdog_skip_scheduled));
+++	}
+++	seq_puts(m, "# RXPROF chain napi_us gro_samples gro_sample_ns\n");
+++	for (i = 0; i < QDMA_NUM_CHAINS; i++) {
+++		seq_printf(m, "# RXPROF %d %u %u %u\n", i,
+++			   READ_ONCE(s[i].prof_rx_napi_us),
+++			   READ_ONCE(s[i].prof_gro_samples),
+++			   READ_ONCE(s[i].prof_gro_sample_ns));
+++	}
+++	seq_puts(m, "# RXTIMER chain samples sample_ns "
+++		 "empty_samples empty_ns pending_samples pending_ns max_ns\n");
+++	for (i = 0; i < QDMA_NUM_CHAINS; i++) {
+++		seq_printf(m, "# RXTIMER %d %u %u %u %u %u %u %u\n",
+++			   i,
+++			   READ_ONCE(s[i].wd_prof_samples),
+++			   READ_ONCE(s[i].wd_prof_ns),
+++			   READ_ONCE(s[i].wd_prof_empty_samples),
+++			   READ_ONCE(s[i].wd_prof_empty_ns),
+++			   READ_ONCE(s[i].wd_prof_pending_samples),
+++			   READ_ONCE(s[i].wd_prof_pending_ns),
+++			   READ_ONCE(s[i].wd_prof_max_ns));
+++	}
+++	return 0;
+++}
+++
+++static int en75_rx_path_stats_open(struct inode *inode, struct file *file)
+++{
+++	return single_open(file, en75_rx_path_stats_show, inode->i_private);
+++}
+++
+++static const struct file_operations en75_rx_path_stats_fops = {
+++	.owner = THIS_MODULE,
+++	.open = en75_rx_path_stats_open,
+++	.read = seq_read,
+++	.llseek = seq_lseek,
+++	.release = single_release,
+++};
+++
++ static int en75_init_qdma(struct en75_qdma_debug *qdma_debug)
++ {
++ 	struct en75_debug_qdma_conf *config = qdma_debug->config;
++ 
+++	if (config->tx_desc_dropped)
+++		debugfs_create_u32("tx_desc_dropped", 0444, qdma_debug->dir,
+++				   config->tx_desc_dropped);
+++	if (config->tx_path_stats)
+++		debugfs_create_file("tx_path_stats", 0444, qdma_debug->dir,
+++				    config->tx_path_stats,
+++				    &en75_tx_path_stats_fops);
+++	if (config->rx_path_stats)
+++		debugfs_create_file("rx_path_stats", 0444, qdma_debug->dir,
+++				    config->rx_path_stats,
+++				    &en75_rx_path_stats_fops);
+++
++ 	BUILD_BUG_ON(ARRAY_SIZE(qdma_debug->chains) != ARRAY_SIZE(config->chains));
++ 	for (int i = 0; i < ARRAY_SIZE(qdma_debug->chains); i++) {
++ 		char filename[16] = {0};
++@@ -627,4 +791,19 @@
++ 		return;
++ 	debugfs_remove_recursive(debug->dir);
++ 	kfree(debug);
++-}
++\ No newline at end of file
+++}
+++
+++#else /* CONFIG_DEBUG_FS */
+++
+++struct en75_debug *en75_debugfs_init(struct en75_debug_conf *config)
+++{
+++    (void)config;
+++    return NULL;
+++}
+++
+++void en75_debugfs_exit(struct en75_debug *debug)
+++{
+++    (void)debug;
+++}
+++
+++#endif /* CONFIG_DEBUG_FS */
++diff -ruN a/econet_eth.h b/econet_eth.h
++--- a/econet_eth.h	2026-09-22 06:36:22.000000000 +0100
+++++ b/econet_eth.h	2026-11-05 23:13:57.503034615 +0000
++@@ -3,6 +3,7 @@
++ #define ECONET_ETH_H
++ 
++ #include <linux/types.h>
+++#include <linux/atomic.h>
++ #include <linux/skbuff.h>
++ #include <linux/platform_device.h>
++ #include <linux/netdevice.h>
++@@ -37,7 +38,7 @@
++ 
++ /* Number of queues reported to the kernel.
++  * Currently every chan/queue is made available. */
++-#define EN75_NUM_SOFT_QUEUES	(EN75_NUM_CHANNELS * EN75_NUM_QUEUES)
+++#define EN75_NUM_SOFT_QUEUES	32
++ 
++ /* A chain is 1 TX ring + 1 RX ring, each QDMA has 2 chains. */
++ #define QDMA_NUM_CHAINS		2
++@@ -138,8 +139,84 @@
++ 	u32 					*counters;
++ };
++ 
+++/* Observation-only counters, not used to make TX or IRQ decisions. */
+++struct en75_tx_path_stats {
+++	atomic_t xmit_calls;
+++	atomic_t xmit_busy_no_head;
+++	atomic_t xmit_busy_no_next;
+++	atomic_t xmit_dma_map_fail;
+++	atomic_t xmit_submitted;
+++	atomic_t xmit_full_after_submit;
+++	atomic_t tx_napi_polls;
+++	atomic_t tx_timer_fired;
+++	atomic_t tx_done_irq_seen;
+++	atomic_t tx_napi_empty;
+++	atomic_t tx_shared_wake_scans;
+++	atomic_t tx_shared_wake_actual;
+++	atomic_t doneq_entries;
+++	atomic_t doneq_empty_marker;
+++	atomic_t done_bad_qid;
+++	atomic_t done_bad_ring;
+++	atomic_t done_bad_index;
+++	atomic_t done_bad_status;
+++	atomic_t done_valid;
+++	atomic_t done_wake_queue;
+++	atomic_t prof_tx_napi_us;
+++	atomic_t prof_xmit_samples;
+++	atomic_t prof_xmit_sample_ns;
+++	atomic_t prof_dma_sample_ns;
+++	atomic_t prof_arm_sample_ns;
+++	atomic_t prof_timer_sched_seen;
+++	atomic_t prof_kick_samples;
+++	atomic_t prof_kick_sample_ns;
+++	atomic_t prof_wake_samples;
+++	atomic_t prof_wake_sample_ns;
+++	atomic_t tx_napi_complete_calls;
+++	atomic_t tx_napi_precomplete_missed;
+++	atomic_t tx_napi_complete_false;
+++};
+++
+++/* K10.96 observational counters: single RX NAPI writer per chain.
+++ * u32 wraps naturally; DebugFS reads are snapshots, not atomic transactions.
+++ */
+++struct en75_rx_path_stats {
+++	u32 napi_polls;
+++	u32 packets_processed;
+++	u32 full_budget_polls;
+++	u32 max_batch;
+++	u32 refill_calls;
+++	u32 refill_buffers;
+++	u32 refill_failures;
+++	u32 watchdog_ticks;
+++	u32 watchdog_pending;
+++	u32 irq_rx_done;
+++	u32 napi_rearmed;
+++	u32 rearm_pending;
+++	u32 watchdog_sched_new;
+++	u32 watchdog_sched_busy;
+++	u32 napi_missed_before_complete;
+++	u32 napi_complete_false;
+++	u32 watchdog_skip_scheduled;
+++	u32 prof_rx_napi_us;
+++	u32 prof_gro_seen;
+++	u32 prof_gro_samples;
+++	u32 prof_gro_sample_ns;
+++	/* RXTIMER: sampled RX watchdog callback timings. */
+++	u32 wd_prof_samples;
+++	u32 wd_prof_ns;
+++	u32 wd_prof_empty_samples;
+++	u32 wd_prof_empty_ns;
+++	u32 wd_prof_pending_samples;
+++	u32 wd_prof_pending_ns;
+++	u32 wd_prof_max_ns;
+++};
+++
++ struct en75_debug_qdma_conf {
++ 	struct qregs __iomem			*regs;
+++	/* Diagnostic counter: TX completion descriptors flagged DROPPED */
+++	u32					*tx_desc_dropped;
+++	struct en75_tx_path_stats		*tx_path_stats;
+++	struct en75_rx_path_stats *rx_path_stats;
++ 	struct fwdesc				*hwf_desc;
++ 	struct en75_debug_qdma_chain_conf	chains[QDMA_NUM_CHAINS];
++ 	struct en75_debug_qdma_irq_conf		irqs[QDMA_NUM_IRQS];
++@@ -198,6 +275,7 @@
++ int en75_qdma_use(struct en75_qdma *qdma);
++ int en75_qdma_unuse(struct en75_qdma *qdma);
++ int en75_qdma_destroy(struct en75_qdma *qdma);
+++bool en75_qdma_tx_has_room(struct en75_qdma *qdma);
++ int en75_qdma_xmit(struct en75_qdma *qdma, struct sk_buff *skb,
++ 		   union desc_msg *msg, int qid);
++ 
++diff -ruN a/econet_port.c b/econet_port.c
++--- a/econet_port.c	2026-09-22 06:36:22.000000000 +0100
+++++ b/econet_port.c	2026-11-02 06:03:03.646651043 +0000
++@@ -8,6 +8,7 @@
++ #include <linux/skbuff.h>
++ #include <linux/etherdevice.h>
++ #include <linux/netdevice.h>
+++#include <net/netdev_queues.h>
++ #include <net/dsa.h>
++ #include <linux/platform_device.h>
++ #include <linux/reset.h>
++@@ -211,11 +212,19 @@
++ 
++ 	if (ret < 0) {
++ 		netdev_tx_completed_queue(txq, 1, len);
+++
+++		if (ret == -EBUSY) {
+++			netif_txq_try_stop(
+++				txq, en75_qdma_tx_has_room(port->qdma), 1);
+++			return NETDEV_TX_BUSY;
+++		}
+++
++ 		goto error;
++ 	}
++ 
++ 	if (ret == EBUSY)
++-		netif_tx_stop_queue(txq);
+++		netif_txq_maybe_stop(
+++			txq, en75_qdma_tx_has_room(port->qdma), 1, 1);
++ 
++ 	return NETDEV_TX_OK;
++ 
++@@ -223,11 +232,6 @@
++ 	dev_kfree_skb_any(skb);
++ 	dev->stats.tx_dropped++;
++ 
++-	if (ret == -EBUSY) {
++-		netif_tx_stop_queue(txq);
++-		return NETDEV_TX_BUSY;
++-	}
++-
++ 	return NETDEV_TX_OK;
++ }
++ 
++diff -ruN a/econet_qdma.c b/econet_qdma.c
++--- a/econet_qdma.c	2026-09-22 06:36:22.000000000 +0100
+++++ b/econet_qdma.c	2026-11-29 13:40:04.429467643 +0000
++@@ -1,5 +1,8 @@
++ // SPDX-License-Identifier: GPL-2.0-only
+++#include <linux/math64.h>
+++#include <linux/timekeeping.h>
++ #include <linux/spinlock.h>
+++#include <linux/hrtimer.h>
++ #include <linux/netdevice.h>
++ #include <net/page_pool/helpers.h>
++ #include <linux/skbuff.h>
++@@ -37,6 +40,9 @@
++ 	int				buf_size;
++ 	struct napi_struct		napi;
++ 	struct page_pool		*page_pool;
+++	struct en75_rx_path_stats *stats;
+++	/* Experimental, conditionally scheduled RX interrupt watchdog. */
+++	struct hrtimer			kick;
++ };
++ 
++ /* The non-dma part of TX packet descriptor */
++@@ -59,6 +65,9 @@
++ 	u16				freelist_head;
++ 	u16				freelist_tail;
++ 
+++	/* Packets submitted but not yet completed. */
+++	atomic_t			inflight;
+++
++ 	/* Not modified after init */
++ 	struct en75_qdma		*qdma;
++ 	struct qchain_regs __iomem	*qchain_regs;
++@@ -85,6 +94,9 @@
++ 	u32 				*q;
++ 	struct qregs_doneq __iomem	*regs;
++ 
+++	/* Independently scheduled TX completion polling */
+++	struct hrtimer			kick;
+++
++ 	/* Not modified after init */
++ 	struct en75_qdma 		*qdma;
++ 	int 				size;
++@@ -104,6 +116,11 @@
++ 	struct en75_q_tx 		q_tx[QDMA_NUM_CHAINS];
++ 	struct en75_q_rx 		q_rx[QDMA_NUM_CHAINS];
++ 
+++	/* Count hardware-marked TX discards, from the single TX NAPI. */
+++	u32				tx_desc_dropped;
+++	struct en75_tx_path_stats	tx_path_stats;
+++	struct en75_rx_path_stats rx_path_stats[QDMA_NUM_CHAINS];
+++
++ 	/* Not modified after init */
++ 	struct en75_eth 		*eth;
++ 	struct device 			*dev;
++@@ -118,7 +135,9 @@
++ {
++ 	u32 ndesc = q->ndesc;
++ 	u32 cpu_i = (q->cpu_i + 1) % ndesc;
+++	unsigned int filled = 0;
++ 
+++	q->stats->refill_calls++;
++ 	for (; cpu_i != end_i; cpu_i = (cpu_i + 1) % ndesc) {
++ 		struct en75_q_rx_ent *e = &q->entry[cpu_i];
++ 		struct desc *pdesc = &q->desc[cpu_i];
++@@ -129,8 +148,11 @@
++ 		page = page_pool_dev_alloc_frag(q->page_pool, &offset,
++ 						q->buf_size);
++ 
++-		if (!page)
+++		if (!page) {
+++			q->stats->refill_failures++;
++ 			break;
+++		}
+++		filled++;
++ 
++ 		WARN_ON_ONCE(e->dma_addr);
++ 		e->buf = page_address(page) + offset;
++@@ -138,7 +160,7 @@
++ 		e->dma_len = SKB_WITH_OVERHEAD(q->buf_size);
++ 
++ 		WRITE_ONCE(pdesc->info, ((struct desc_info) {
++-			.word = FIELD_PREP(DESC_INFO_PKT_LEN_MASK, e->dma_len)
+++			.word = FIELD_PREP(DESC_INFO_PKT_LEN_MASK, e->dma_len - NET_IP_ALIGN)
++ 		}));
++ 		WRITE_ONCE(pdesc->pkt_addr, e->dma_addr);
++ 		for (i = 0; i < ARRAY_SIZE(pdesc->msg.raw); i++)
++@@ -147,6 +169,7 @@
++ 
++ 	cpu_i = (cpu_i - 1) % ndesc;
++ 
+++	q->stats->refill_buffers += filled;
++ 	q->cpu_i = cpu_i;
++ 	en75_wreg(cpu_i, &q->qchain_regs->rx_cpui);
++ }
++@@ -158,7 +181,6 @@
++ 	struct sk_buff *skb;
++ 	struct page *page;
++ 	struct desc desc;
++-	u32 hash;
++ 	u8 sport;
++ 	int len;
++ 
++@@ -174,7 +196,7 @@
++ 	WRITE_ONCE(q->desc[cpu_i].pkt_addr, 0);
++ 
++ 	len = get_desc_info_pkt_len(&desc.info);
++-	if (!len || len > SKB_WITH_OVERHEAD(q->buf_size))
+++	if (!len || len > SKB_WITH_OVERHEAD(q->buf_size) - NET_IP_ALIGN)
++ 		goto return_page;
++ 
++ 	if (WARN_ON_ONCE(is_desc_info_nls(&desc.info)))
++@@ -184,22 +206,28 @@
++ 	if (!skb)
++ 		goto return_page;
++ 
+++	skb_reserve(skb, NET_IP_ALIGN);
++ 	__skb_put(skb, len);
++ 	skb_mark_for_recycle(skb);
++ 	skb->ip_summed = CHECKSUM_UNNECESSARY;
++ 
++-	hash = get_erx_ppe_entry(&desc.msg.erx);
++-	skb_set_hash(skb, jhash_1word(hash, 0),
++-		     PKT_HASH_TYPE_L4);
++ 
++ 	/* TODO: When we begin supporting the PPE, we will handle
++ 	 *       PPE_CPU_REASON_HIT_UNBIND_RATE_REACHED here. */
++ 
++ 	sport = get_erx_sport(&desc.msg.erx);
++-	if (en75_rx_before_recv(q->qdma->eth, skb, sport))
+++	if (en75_rx_before_recv(q->qdma->eth, skb, sport)) {
++ 		dev_kfree_skb(skb);
++-	else
+++	} else if (!(++q->stats->prof_gro_seen & 15)) {
+++		u64 prof_start_ns = ktime_get_ns();
+++
+++		napi_gro_receive(&q->napi, skb);
+++		q->stats->prof_gro_sample_ns +=
+++			(u32)(ktime_get_ns() - prof_start_ns);
+++		q->stats->prof_gro_samples++;
+++	} else {
++ 		napi_gro_receive(&q->napi, skb);
+++	}
++ 
++ 	return;
++ 
++@@ -348,21 +376,42 @@
++ 	struct en75_q_rx *q = container_of(napi, struct en75_q_rx, napi);
++ 	struct en75_qdma *qdma = q->qdma;
++ 	int cur, done = 0;
+++	u64 prof_start_ns = ktime_get_ns();
+++
+++	q->stats->napi_polls++;
++ 
++ 	do {
++ 		cur = en75_qdma_rx_process(q, budget - done);
++ 		done += cur;
++ 	} while (cur && done < budget);
++ 
++-	if (done < budget && napi_complete(napi)) {
+++	q->stats->packets_processed += done;
+++	if (done > q->stats->max_batch)
+++		q->stats->max_batch = done;
+++	if (budget > 0 && done == budget)
+++		q->stats->full_budget_polls++;
+++
+++	if (done < budget &&
+++	    (READ_ONCE(napi->state) & NAPIF_STATE_MISSED))
+++		q->stats->napi_missed_before_complete++;
+++
+++	if (done < budget && !napi_complete_done(napi, done)) {
+++		q->stats->napi_complete_false++;
+++	} else if (done < budget) {
++ 		union en75_irq_purpose purpose;
++ 		union irq_bit b;
++ 		
++ 		purpose = IRQ_PURPOSE(DONE, RX, q - &qdma->q_rx[0]);
++ 		b = en751221_irq_bit(purpose);
++ 		en75_qdma_set_irqmask(qdma, b, true);
+++		q->stats->napi_rearmed++;
+++		if (en75_rreg(&q->qchain_regs->rx_hwi) !=
+++		    (READ_ONCE(q->cpu_i) + 1) % q->ndesc)
+++			q->stats->rearm_pending++;
++ 	}
++ 
+++	q->stats->prof_rx_napi_us +=
+++		(u32)div_u64(ktime_get_ns() - prof_start_ns + 500, 1000);
++ 	return done;
++ }
++ 
++@@ -371,8 +420,21 @@
++ 	struct en75_irq *irq = dev_instance;
++ 	struct en75_qdma *qdma = irq->qdma;
++ 	int i;
++-
++-	guard(spinlock)(&irq->lock_irq);
+++    bool has_enabled = false;
+++    bool has_raw = false;
+++    bool has_masked = false;
+++    bool sample = false;
+++    u64 start_ns = 0;
+++    u32 *prof = irq->debug_int_cnt;
+++
+++    guard(spinlock)(&irq->lock_irq);
+++
+++    if (prof) {
+++        prof[19]++;
+++        sample = !(prof[19] & 15);
+++        if (sample)
+++            start_ns = ktime_get_ns();
+++    }
++ 
++ 	for (i = 0; i < ARRAY_SIZE(irq->irqmask); i++) {
++ 		unsigned long regval;
++@@ -380,7 +442,17 @@
++ 		u8 bit;
++ 
++ 		regval = en75_rreg(irq->status_reg[i]);
++-		regval &= irq->irqmask[i];
+++
+++        if (regval)
+++            has_raw = true;
+++
+++        if (regval & ~irq->irqmask[i])
+++            has_masked = true;
+++
+++        regval &= irq->irqmask[i];
+++
+++        if (regval)
+++            has_enabled = true;
++ 
++ 		/* You must write the bits back to the status register
++ 		 * or you will keep receiving the same interrupt. */
++@@ -399,11 +471,13 @@
++ 			});
++ 
++ 			if (p.type == IPS_DONE && p.source == IPSC_RX) {
+++				qdma->rx_path_stats[p.chain].irq_rx_done++;
++ 				napi_schedule_irqoff(&qdma->q_rx[p.chain].napi);
++ 				disable_int |= BIT(bit);
++ 				continue;
++ 			}
++ 			if (p.type == IPS_DONE && p.source == IPSC_TX) {
+++				atomic_inc(&qdma->tx_path_stats.tx_done_irq_seen);
++ 				napi_schedule_irqoff(&qdma->q_tx_done[i].napi);
++ 				disable_int |= BIT(bit);
++ 				continue;
++@@ -419,22 +493,227 @@
++ 		en75_wreg(irq->irqmask[i], irq->mask_reg[i]);
++ 	}
++ 
++-	return IRQ_HANDLED;
+++if (prof) {
+++        if (!has_enabled)
+++            prof[20]++;
+++
+++        if (!has_enabled && has_masked)
+++            prof[21]++;
+++
+++        if (!has_raw)
+++            prof[22]++;
+++
+++        if (sample) {
+++            prof[23]++;
+++            prof[24] += (u32)(ktime_get_ns() - start_ns);
+++        }
+++    }
+++
+++    return IRQ_HANDLED;
++ }
++ 
++ #define IRQ_RING_IDX_MASK		GENMASK(20, 16)
++ #define IRQ_DESC_IDX_MASK		GENMASK(15, 0)
++ 
+++/* The EN751221 TX-done IRQ can be delayed/missed. Independently kick NAPI
+++ * shortly after TX submission; continue while hardware TX remains in flight.
+++ */
+++#define EN75_TX_DONE_KICK_NS 300000
+++static enum hrtimer_restart en75_tx_done_kick_impl(struct hrtimer *t)
+++{
+++    struct en75_tx_doneq *done_q =
+++        container_of(t, struct en75_tx_doneq, kick);
+++    struct en75_qdma *qdma = done_q->qdma;
+++    struct qregs_doneq_state state;
+++    int i;
+++
+++    atomic_inc(&qdma->tx_path_stats.tx_timer_fired);
+++
+++    if (READ_ONCE(done_q->napi.state) & NAPIF_STATE_SCHED) {
+++        atomic_inc(&qdma->tx_path_stats.prof_timer_sched_seen);
+++        return HRTIMER_NORESTART;
+++    }
+++
+++    /* Only enter TX NAPI when the completion ring has entries. */
+++    state = en75_rreg(&done_q->regs->state);
+++
+++    if (get_qregs_doneq_state_length(&state) > 0) {
+++        napi_schedule(&done_q->napi);
+++        return HRTIMER_NORESTART;
+++    }
+++
+++    /* Retry while QDMA descriptors remain in flight. */
+++    for (i = 0; i < ARRAY_SIZE(qdma->q_tx); i++) {
+++        if (atomic_read(&qdma->q_tx[i].inflight) > 0) {
+++            hrtimer_forward_now(
+++                t, ns_to_ktime(EN75_TX_DONE_KICK_NS));
+++            return HRTIMER_RESTART;
+++        }
+++    }
+++
+++    return HRTIMER_NORESTART;
+++}
+++
+++static enum hrtimer_restart en75_tx_done_kick(struct hrtimer *t)
+++{
+++    struct en75_tx_doneq *done_q =
+++        container_of(t, struct en75_tx_doneq, kick);
+++    struct en75_tx_path_stats *s =
+++        &done_q->qdma->tx_path_stats;
+++    enum hrtimer_restart result;
+++    u64 start_ns = 0;
+++    bool sample;
+++
+++    sample = !((atomic_read(&s->tx_timer_fired) + 1) & 15);
+++    if (sample)
+++        start_ns = ktime_get_ns();
+++
+++    result = en75_tx_done_kick_impl(t);
+++
+++    if (sample) {
+++        atomic_add((int)(ktime_get_ns() - start_ns),
+++                   &s->prof_kick_sample_ns);
+++        atomic_inc(&s->prof_kick_samples);
+++    }
+++
+++    return result;
+++}
+++
+++static void en75_tx_done_kick_arm(struct en75_tx_doneq *done_q)
+++{
+++	if (!hrtimer_is_queued(&done_q->kick))
+++		hrtimer_start(&done_q->kick,
+++			      ns_to_ktime(EN75_TX_DONE_KICK_NS),
+++			      HRTIMER_MODE_REL);
+++}
+++
+++/* QDMA RX-DONE interrupts may not be delivered until the next jiffy.
+++ * Poll for *pending* RX descriptors once per millisecond to recover missing
+++ * IRQs, but do not schedule NAPI for an empty RX ring.
+++ * Adapted from EmreYavuzalp/econet_eth PR #15.
+++ */
+++#define EN75_RX_KICK_NS	2000000
+++
+++static enum hrtimer_restart en75_rx_kick(struct hrtimer *t)
+++{
+++	struct en75_q_rx *q = container_of(t, struct en75_q_rx, kick);
+++	struct en75_qdma *qdma = q->qdma;
+++	u16 cpu_i;
+++	bool wd_sample;
+++	bool wd_pending = false;
+++	u64 wd_start_ns = 0;
+++	u32 wd_elapsed_ns;
+++
+++	if (!READ_ONCE(qdma->users) || READ_ONCE(qdma->destroying))
+++		return HRTIMER_NORESTART;
+++
+++	q->stats->watchdog_ticks++;
+++
+++	wd_sample = !(q->stats->watchdog_ticks & 15);
+++	if (wd_sample)
+++		wd_start_ns = ktime_get_ns();
+++	cpu_i = READ_ONCE(q->cpu_i);
+++	if (en75_rreg(&q->qchain_regs->rx_hwi) !=
+++	    (cpu_i + 1) % q->ndesc) {
+++		wd_pending = true;
+++		q->stats->watchdog_pending++;
+++		/* EXPERIMENT: avoid marking active NAPI as MISSED. */
+++		if (READ_ONCE(q->napi.state) & NAPIF_STATE_SCHED) {
+++			q->stats->watchdog_skip_scheduled++;
+++		} else if (napi_schedule_prep(&q->napi)) {
+++			union en75_irq_purpose purpose;
+++			union irq_bit b;
+++
+++			/* Mask RX DONE before queuing watchdog NAPI. */
+++			purpose = IRQ_PURPOSE(DONE, RX, q - &qdma->q_rx[0]);
+++			b = en751221_irq_bit(purpose);
+++			en75_qdma_set_irqmask(qdma, b, false);
+++			q->stats->watchdog_sched_new++;
+++			__napi_schedule(&q->napi);
+++		} else {
+++			q->stats->watchdog_sched_busy++;
+++		}
+++	}
+++
+++	hrtimer_forward_now(t, ns_to_ktime(EN75_RX_KICK_NS));
+++
+++	if (wd_sample) {
+++		wd_elapsed_ns = (u32)(ktime_get_ns() - wd_start_ns);
+++		q->stats->wd_prof_samples++;
+++		q->stats->wd_prof_ns += wd_elapsed_ns;
+++
+++		if (wd_pending) {
+++			q->stats->wd_prof_pending_samples++;
+++			q->stats->wd_prof_pending_ns += wd_elapsed_ns;
+++		} else {
+++			q->stats->wd_prof_empty_samples++;
+++			q->stats->wd_prof_empty_ns += wd_elapsed_ns;
+++		}
+++
+++		if (wd_elapsed_ns > q->stats->wd_prof_max_ns)
+++			q->stats->wd_prof_max_ns = wd_elapsed_ns;
+++	}
+++
+++	return HRTIMER_RESTART;
+++}
+++
+++static void en75_rx_kick_start(struct en75_q_rx *q)
+++{
+++	hrtimer_start(&q->kick, ns_to_ktime(EN75_RX_KICK_NS),
+++		      HRTIMER_MODE_REL);
+++}
+++
+++/* Software TX queues are distinct from QDMA descriptor rings.  A single
+++ * done ring can return packets from several Linux TX queues during one poll.
+++ * Collect exact (netdev_queue *, packets, bytes) groups and report one BQL
+++ * completion per group per poll, as required by the BQL API.
+++ *
+++ * The EN751221 driver has at most EN75_NUM_GDM_PORTS net devices, each
+++ * exposing EN75_NUM_SOFT_QUEUES.  Most polls touch only one queue.
+++ */
+++struct en75_tx_bql_batch {
+++	struct netdev_queue *txq;
+++	u32 packets;
+++	u32 bytes;
+++};
+++
+++
+++/* RC2.4c: TX NAPI completion diagnostics. */
+++static bool en75_tx_napi_complete_diag(struct en75_qdma *qdma,
+++                                      struct napi_struct *napi)
+++{
+++    bool missed;
+++    bool completed;
+++
+++    missed = !!(READ_ONCE(napi->state) & NAPIF_STATE_MISSED);
+++
+++    atomic_inc(&qdma->tx_path_stats.tx_napi_complete_calls);
+++
+++    if (missed)
+++        atomic_inc(&qdma->tx_path_stats.tx_napi_precomplete_missed);
+++
+++    completed = napi_complete(napi);
+++
+++    if (!completed)
+++        atomic_inc(&qdma->tx_path_stats.tx_napi_complete_false);
+++
+++    return completed;
+++}
+++
++ static int en75_poll_tx_complete(struct napi_struct *napi, int budget)
++ {
++ 	struct qregs_doneq_state state;
++ 	struct en75_tx_doneq *done_q;
++ 	struct en75_qdma *qdma;
+++	struct en75_tx_bql_batch batch[EN75_NUM_SOFT_QUEUES * EN75_NUM_GDM_PORTS];
+++	unsigned int batch_used = 0;
++ 	int id, irq_queued;
++ 	u32 done = 0, head;
+++	u64 prof_start_ns = ktime_get_ns();
++ 
++ 	done_q = container_of(napi, struct en75_tx_doneq, napi);
++ 	qdma = done_q->qdma;
+++	atomic_inc(&qdma->tx_path_stats.tx_napi_polls);
++ 	id = done_q - &qdma->q_tx_done[0];
++ 
++ 	state = en75_rreg(&done_q->regs->state);
++@@ -450,33 +729,50 @@
++ 		struct sk_buff *skb;
++ 		struct desc desc;
++ 
++-		if (val == 0xffffffffU)
+++		if (val == 0xffffffffU) {
+++			atomic_inc(&qdma->tx_path_stats.doneq_empty_marker);
++ 			break;
+++		}
++ 
++ 		done_q->q[head] = 0xffffffffU; /* mark as done */
++ 		head = (head + 1) % done_q->size;
++ 		irq_queued--;
++ 		done++;
+++		atomic_inc(&qdma->tx_path_stats.doneq_entries);
++ 
++ 		qid = FIELD_GET(IRQ_RING_IDX_MASK, val);
++-		if (WARN_ON_ONCE(qid >= ARRAY_SIZE(qdma->q_tx)))
+++		if (WARN_ON_ONCE(qid >= ARRAY_SIZE(qdma->q_tx))) {
+++			atomic_inc(&qdma->tx_path_stats.done_bad_qid);
++ 			continue;
+++		}
++ 
++ 		q = &qdma->q_tx[qid];
++-		if (WARN_ON_ONCE(!q->ndesc))
+++		if (WARN_ON_ONCE(!q->ndesc)) {
+++			atomic_inc(&qdma->tx_path_stats.done_bad_ring);
++ 			continue;
+++		}
++ 
++ 		index = FIELD_GET(IRQ_DESC_IDX_MASK, val);
++-		if (WARN_ON_ONCE(index >= q->ndesc))
+++		if (WARN_ON_ONCE(index >= q->ndesc)) {
+++			atomic_inc(&qdma->tx_path_stats.done_bad_index);
++ 			continue;
+++		}
++ 
++ 		guard(spinlock)(&q->lock_bh);
++ 
++ 		desc = q->desc[index];
++ 
++ 		if (WARN_ON_ONCE(!is_desc_info_done(&desc.info) &&
++-				 !is_desc_info_dropped(&desc.info)))
+++				 !is_desc_info_dropped(&desc.info))) {
+++			atomic_inc(&qdma->tx_path_stats.done_bad_status);
++ 			continue;
+++		}
+++		atomic_inc(&qdma->tx_path_stats.done_valid);
+++
+++		/* A dropped TX descriptor was accepted by QDMA but
+++		 * not delivered; counting it doesn't change DMA handling. */
+++		if (is_desc_info_dropped(&desc.info))
+++			qdma->tx_desc_dropped++;
++ 
++ 		e = &q->entry[index];
++ 		skb = e->skb;
++@@ -493,16 +789,110 @@
++ 		e->freelist_next = 0xffff;
++ 		q->entry[q->freelist_tail].freelist_next = index;
++ 		q->freelist_tail = index;
+++		atomic_dec(&q->inflight);
++ 
++ 		txq = netdev_get_tx_queue(skb->dev,
++ 					  skb_get_queue_mapping(skb));
++-		netdev_tx_completed_queue(txq, 1, skb->len);
++-		if (netif_tx_queue_stopped(txq))
++-			netif_tx_wake_queue(txq);
+++		/* Queue identity, not QDMA ring ID, determines BQL ownership. */
+++		{
+++			unsigned int i;
+++
+++			for (i = 0; i < batch_used; i++)
+++				if (batch[i].txq == txq)
+++					break;
+++
+++			if (unlikely(i == ARRAY_SIZE(batch))) {
+++				/* Unreachable for the current two-port topology;
+++				 * preserve accounting if the driver is reused.
+++				 */
+++				WARN_ON_ONCE(1);
+++				netdev_tx_completed_queue(txq, 1, skb->len);
+++				if (netif_tx_queue_stopped(txq)) {
+++					atomic_inc(&qdma->tx_path_stats.done_wake_queue);
+++					netif_tx_wake_queue(txq);
+++				}
+++			} else {
+++				if (i == batch_used) {
+++					batch[i].txq = txq;
+++					batch[i].packets = 0;
+++					batch[i].bytes = 0;
+++					batch_used++;
+++				}
+++				batch[i].packets++;
+++				batch[i].bytes += skb->len;
+++			}
+++		}
++ 
++ 		dev_kfree_skb_any(skb);
++ 	}
++ 
+++	/* This is the completion round's single BQL update per actual queue.
+++	 * Flow control and BQL remain separate: a queue is woken only after
+++	 * its completion bytes have been reported.
+++	 */
+++	for (unsigned int i = 0; i < batch_used; i++) {
+++		struct netdev_queue *txq = batch[i].txq;
+++
+++		netdev_tx_completed_queue(txq, batch[i].packets,
+++					  batch[i].bytes);
+++		if (netif_tx_queue_stopped(txq)) {
+++			atomic_inc(&qdma->tx_path_stats.done_wake_queue);
+++			netif_tx_wake_queue(txq);
+++		}
+++	}
+++
+++	/*
+++	 * Experimental shared-ring wake-up:
+++	 * all software TX queues on this netdev share QDMA ring 0.
+++	 * Completing any descriptor may unblock a different TX queue.
+++	 *
+++	 * Process each netdev only once per completion batch.
+++	 */
+++	if (done && en75_qdma_tx_has_room(qdma)) {
+++		unsigned int i, j;
+++
+++		for (i = 0; i < batch_used; i++) {
+++			struct net_device *dev = batch[i].txq->dev;
+++			u64 wake_start_ns = 0;
+++			bool wake_sample;
+++
+++			if (!netif_running(dev))
+++				continue;
+++
+++			for (j = 0; j < i; j++)
+++				if (batch[j].txq->dev == dev)
+++					break;
+++
+++			if (j < i)
+++				continue;
+++
+++			atomic_inc(&qdma->tx_path_stats.tx_shared_wake_scans);
+++			wake_sample = !(atomic_read(
+++				&qdma->tx_path_stats.tx_shared_wake_scans) & 15);
+++			if (wake_sample)
+++				wake_start_ns = ktime_get_ns();
+++
+++			for (j = 0; j < dev->real_num_tx_queues; j++) {
+++				struct netdev_queue *other =
+++					netdev_get_tx_queue(dev, j);
+++
+++				if (netif_tx_queue_stopped(other)) {
+++					atomic_inc(&qdma->tx_path_stats.tx_shared_wake_actual);
+++					atomic_inc(
+++						&qdma->tx_path_stats.done_wake_queue);
+++					netif_tx_wake_queue(other);
+++				}
+++			}
+++			if (wake_sample) {
+++				atomic_add(
+++					(int)(ktime_get_ns() - wake_start_ns),
+++					&qdma->tx_path_stats.prof_wake_sample_ns);
+++				atomic_inc(
+++					&qdma->tx_path_stats.prof_wake_samples);
+++			}
+++		}
+++	}
+++
++ 	if (done) {
++ 		int i, len = done >> 7;
++ 
++@@ -514,13 +904,32 @@
++ 		en75_wreg(done & 0x7f, &qdma->regs->done_queue.pop_back);
++ 	}
++ 
++-	if (done < budget && napi_complete(napi)) {
+++	if (done < budget && en75_tx_napi_complete_diag(qdma, napi)) {
++ 		union en75_irq_purpose purpose = IRQ_PURPOSE(DONE, TX, id);
++ 		union irq_bit b = en751221_irq_bit(purpose);
++ 
++ 		en75_qdma_set_irqmask(qdma, b, true);
+++		/* Re-check after unmasking: TX-done IRQ is edge-like. */
+++		state = en75_rreg(&done_q->regs->state);
+++		if (get_qregs_doneq_state_length(&state) > 0)
+++			napi_schedule(napi);
++ 	}
++ 
+++	/* Continue polling while any hardware TX descriptors remain. */
+++	{
+++		int i;
+++
+++		for (i = 0; i < ARRAY_SIZE(qdma->q_tx); i++) {
+++			if (atomic_read(&qdma->q_tx[i].inflight) > 0) {
+++				en75_tx_done_kick_arm(done_q);
+++				break;
+++			}
+++		}
+++	}
+++	if (!done)
+++		atomic_inc(&qdma->tx_path_stats.tx_napi_empty);
+++	atomic_add((int)div_u64(ktime_get_ns() - prof_start_ns + 500, 1000),
+++		   &qdma->tx_path_stats.prof_tx_napi_us);
++ 	return done;
++ }
++ 
++@@ -533,23 +942,39 @@
++ 	u16 index, next_index;
++ 	struct desc *desc;
++ 	dma_addr_t addr;
++-	int ret;
++-
+++	bool prof_sample;
+++	u64 prof_xmit_start_ns = 0;
+++	u64 prof_stage_start_ns = 0;
+++
+++	prof_sample = !(atomic_read(&qdma->tx_path_stats.xmit_calls) & 15);
+++	if (prof_sample)
+++		prof_xmit_start_ns = ktime_get_ns();
++ 	guard(spinlock_bh)(&q->lock_bh);
+++	atomic_inc(&qdma->tx_path_stats.xmit_calls);
++ 
++ 	index = q->freelist_head;
++-	if (index == 0xffff)
+++	if (index == 0xffff) {
+++		atomic_inc(&qdma->tx_path_stats.xmit_busy_no_head);
++ 		return -EBUSY;
+++	}
++ 
++ 	e = &q->entry[index];
++ 	next_index = e->freelist_next;
++-	if (next_index == 0xffff)
+++	if (next_index == 0xffff) {
+++		atomic_inc(&qdma->tx_path_stats.xmit_busy_no_next);
++ 		return -EBUSY;
+++	}
++ 
+++	if (prof_sample)
+++		prof_stage_start_ns = ktime_get_ns();
++ 	addr = dma_map_single(qdma->dev, skb->data, len, DMA_TO_DEVICE);
++-	ret = dma_mapping_error(qdma->dev, addr);
++-	if (unlikely(ret))
++-		return ret;
+++	if (prof_sample)
+++		atomic_add((int)(ktime_get_ns() - prof_stage_start_ns),
+++			   &qdma->tx_path_stats.prof_dma_sample_ns);
+++	if (unlikely(dma_mapping_error(qdma->dev, addr))) {
+++		atomic_inc(&qdma->tx_path_stats.xmit_dma_map_fail);
+++		return -ENOMEM;
+++	}
++ 
++ 	desc = &q->desc[index];
++ 	WRITE_ONCE(desc->pkt_addr, addr);
++@@ -568,6 +993,14 @@
++ 	skb_tx_timestamp(skb);
++ 
++ 	en75_wreg((u32)next_index, &q->qchain_regs->tx_cpui);
+++	atomic_inc(&q->inflight);
+++	if (prof_sample)
+++		prof_stage_start_ns = ktime_get_ns();
+++	en75_tx_done_kick_arm(&qdma->q_tx_done[0]);
+++	if (prof_sample)
+++		atomic_add((int)(ktime_get_ns() - prof_stage_start_ns),
+++			   &qdma->tx_path_stats.prof_arm_sample_ns);
+++	atomic_inc(&qdma->tx_path_stats.xmit_submitted);
++ 
++ 	if (q->debug_tx_cnt) {
++ 		int chq;
++@@ -578,10 +1011,32 @@
++ 		q->debug_tx_cnt[chq]++;
++ 	}
++ 
+++	if (prof_sample) {
+++		atomic_add((int)(ktime_get_ns() - prof_xmit_start_ns),
+++			   &qdma->tx_path_stats.prof_xmit_sample_ns);
+++		atomic_inc(&qdma->tx_path_stats.prof_xmit_samples);
+++	}
+++
+++	/* Positive EBUSY means submitted, but stop this Linux TX queue. */
+++	if (q->entry[next_index].freelist_next == 0xffff)
+++		atomic_inc(&qdma->tx_path_stats.xmit_full_after_submit);
++ 	return q->entry[next_index].freelist_next == 0xffff ?
++ 		EBUSY : 0;
++ }
++ 
+++/* Shared QDMA TX ring 0: a submission needs two free descriptors. */
+++bool en75_qdma_tx_has_room(struct en75_qdma *qdma)
+++{
+++	struct en75_q_tx *q = &qdma->q_tx[0];
+++	u16 head;
+++
+++	guard(spinlock_bh)(&q->lock_bh);
+++	head = q->freelist_head;
+++
+++	return head != 0xffff &&
+++	       q->entry[head].freelist_next != 0xffff;
+++}
+++
++ /* Init functions, no locks, assumed non-concurrent */
++ 
++ static int en75_init_rx_queue(struct en75_q_rx *q,
++@@ -605,6 +1060,7 @@
++ 	q->buf_size = EN75_MAX_PACKET_SIZE;
++ 	q->ndesc = ndesc;
++ 	q->qdma = qdma;
+++	q->stats = &qdma->rx_path_stats[q - &qdma->q_rx[0]];
++ 	q->qchain_regs = (q == &qdma->q_rx[0]) ?
++ 			 &qdma->regs->qchain0 :
++ 			 &qdma->regs->qchain1;
++@@ -630,6 +1086,8 @@
++ 	memset(q->desc, 0, sizeof(*q->desc));
++ 
++ 	netif_napi_add(qdma->napi_dev, &q->napi, en75_qdma_rx_napi_poll);
+++	hrtimer_setup(&q->kick, en75_rx_kick,
+++		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
++ 
++ 	en75_wreg(dma_addr, &q->qchain_regs->rxbase);
++ 	
++@@ -706,6 +1164,8 @@
++ {
++ 	dma_addr_t dma_addr;
++ 
+++	hrtimer_setup(&done_q->kick, en75_tx_done_kick,
+++		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
++ 	netif_napi_add_tx(qdma->napi_dev, &done_q->napi,
++ 			  en75_poll_tx_complete);
++ 	done_q->q = dmam_alloc_coherent(qdma->dev, size * sizeof(u32),
++@@ -723,6 +1183,7 @@
++ 	set_qregs_doneq_cfg_size(&cfg, size);
++ 	set_qregs_doneq_cfg_int_threshold(&cfg, 1);
++ 	en75_wreg(cfg, &qdma->regs->done_queue.config);
+++	en75_wreg(1U, &qdma->regs->done_queue.wait_time);
++ 
++ 	return 0;
++ }
++@@ -735,6 +1196,7 @@
++ 
++ 	spin_lock_init(&q->lock_bh);
++ 	q->ndesc = size;
+++	atomic_set(&q->inflight, 0);
++ 	q->qdma = qdma;
++ 	q->qchain_regs = (qid == 0) ?
++ 			 &qdma->regs->qchain0 :
++@@ -914,6 +1376,7 @@
++ 	}
++ 
++ 	qcfg = (struct qregs_qcfg) { 0 };
+++	set_qregs_qcfg_rx_2b_offset(&qcfg, true);
++ 	set_qregs_qcfg_msg_word_swap(&qcfg, true);
++ 	set_qregs_qcfg_dscp_byte_swap(&qcfg, qdma->soc->dscp_byte_swap);
++ 	set_qregs_qcfg_payload_byte_sw(&qcfg, true);
++@@ -928,6 +1391,19 @@
++ 	struct qregs_tx_congest_cfg cngst_cfg = {0};
++ 	set_qregs_tx_congest_cfg_tail_drop_en(&cngst_cfg, true);
++ 	set_qregs_tx_congest_cfg_dei_drop_en(&cngst_cfg, true);
+++
+++	/*
+++	 * Diagnostic A/B test: enable the dynamic congestion engine and
+++	 * update triggers present in the vendor QDMA initialization.
+++	 * Deliberately keep existing threshold registers unchanged to isolate
+++	 * this control change; this is NOT full vendor configuration parity.
+++	 */
+++	set_qregs_tx_congest_cfg_dyncong_en(&cngst_cfg, true);
+++	set_qregs_tx_congest_cfg_dyncong_upd_wrr(&cngst_cfg, true);
+++	set_qregs_tx_congest_cfg_dyncong_upd_txrx(&cngst_cfg, true);
+++	set_qregs_tx_congest_cfg_dyncong_upd_tick(&cngst_cfg, true);
+++	cngst_cfg.dyncong_tick = 250;
+++
++ 	en75_wreg(cngst_cfg, &qdma->regs->tx_congest_cfg);
++ 
++ 	return 0;
++@@ -1012,15 +1488,24 @@
++ 
++ 	for (i = 0; i < ARRAY_SIZE(qdma->q_rx); i++) {
++ 		struct en75_q_rx *q = &qdma->q_rx[i];
++-		en75_qdma_destroy_rxq_locked(q);
++-		netif_napi_del(&q->napi);
+++		/* Guard partial initialisation: napi.dev is only set after
+++		 * netif_napi_add(), when kick has also been initialised. */
+++		if (q->napi.dev) {
+++			hrtimer_cancel(&q->kick);
+++			en75_qdma_destroy_rxq_locked(q);
+++			netif_napi_del(&q->napi);
+++		} else {
+++			en75_qdma_destroy_rxq_locked(q);
+++		}
++ 	}
++ 
++ 	for (i = 0; i < ARRAY_SIZE(qdma->q_tx_done); i++) {
++ 		struct en75_tx_doneq *q = &qdma->q_tx_done[i];
++ 
++-		if (q->napi.dev)
+++		if (q->napi.dev) {
+++			hrtimer_cancel(&q->kick);
++ 			netif_napi_del(&q->napi);
+++		}
++ 	}
++ 
++ 	if (qdma->napi_dev)
++@@ -1053,8 +1538,10 @@
++ 	set_qregs_qcfg_tx_dma_en(&qcfg, true);
++ 	en75_wreg(qcfg, &qdma->regs->qdma_cfg);
++ 
++-	for (i = 0; i < ARRAY_SIZE(qdma->q_rx); i++)
+++	for (i = 0; i < ARRAY_SIZE(qdma->q_rx); i++) {
++ 		napi_enable(&qdma->q_rx[i].napi);
+++		en75_rx_kick_start(&qdma->q_rx[i]);
+++	}
++ 
++ 	for (i = 0; i < ARRAY_SIZE(qdma->q_tx_done); i++)
++ 		napi_enable(&qdma->q_tx_done[i].napi);
++@@ -1077,11 +1564,15 @@
++ 	set_qregs_qcfg_tx_dma_en(&qcfg, false);
++ 	en75_wreg(qcfg, &qdma->regs->qdma_cfg);
++ 
++-	for (i = 0; i < ARRAY_SIZE(qdma->q_rx); i++)
+++	for (i = 0; i < ARRAY_SIZE(qdma->q_rx); i++) {
+++		hrtimer_cancel(&qdma->q_rx[i].kick);
++ 		napi_disable(&qdma->q_rx[i].napi);
+++	}
++ 
++-	for (i = 0; i < ARRAY_SIZE(qdma->q_tx_done); i++)
+++	for (i = 0; i < ARRAY_SIZE(qdma->q_tx_done); i++) {
+++		hrtimer_cancel(&qdma->q_tx_done[i].kick);
++ 		napi_disable(&qdma->q_tx_done[i].napi);
+++	}
++ 
++ 	for (i = 0; i < ARRAY_SIZE(qdma->q_tx); i++) {
++ 		struct en75_q_tx *q = &qdma->q_tx[i];
++@@ -1103,6 +1594,7 @@
++ 			q->entry[q->freelist_tail].freelist_next = j;
++ 			q->freelist_tail = j;
++ 		}
+++		atomic_set(&q->inflight, 0);
++ 	}
++ 
++ 	if (qdma->destroying)
++@@ -1139,7 +1631,7 @@
++ 	if (!qdma->napi_dev)
++ 		return ERR_PTR(-ENOMEM);
++ 
++-	qdma->napi_dev->threaded = true;
+++	qdma->napi_dev->threaded = false;
++ 	snprintf(qdma->napi_dev->name, sizeof qdma->napi_dev->name, "qdma%d_eth", id);
++ 
++ 	err = en75_init(eth->dev, qdma, irqs, num_irqs);
++@@ -1152,6 +1644,9 @@
++ 		return qdma;
++ 
++ 	debug->regs = qdma_regs;
+++	debug->tx_desc_dropped = &qdma->tx_desc_dropped;
+++	debug->tx_path_stats = &qdma->tx_path_stats;
+++	debug->rx_path_stats = qdma->rx_path_stats;
++ 	debug->hwf_desc = qdma->hwf_desc;
++ 	BUILD_BUG_ON(ARRAY_SIZE(qdma->q_rx) != ARRAY_SIZE(debug->chains));
++ 	BUILD_BUG_ON(ARRAY_SIZE(qdma->q_tx) != ARRAY_SIZE(debug->chains));
+diff --git a/target/linux/econet/Makefile b/target/linux/econet/Makefile
+index d01b70e9cd..87979b62c1 100644
+--- a/target/linux/econet/Makefile
++++ b/target/linux/econet/Makefile
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
+ 
+ BOARD:=econet
+ BOARDNAME:=EcoNet EN75xx MIPS
+-FEATURES:=dt source-only squashfs nand usb
++FEATURES:=dt source-only squashfs usb
+ SUBTARGETS:=en751221 en751627 en7528
+ 
+ KERNEL_PATCHVER:=6.18
+@@ -19,7 +19,7 @@ endef
+ include $(INCLUDE_DIR)/target.mk
+ 
+ # nand-utils is used by base-files/sbin/en75_chboot
+-DEFAULT_PACKAGES += nand-utils \
++DEFAULT_PACKAGES += \
+ 	kmod-econet-eth \
+ 	kmod-leds-gpio \
+ 	gpio-button-hotplug
+diff --git a/target/linux/econet/base-files/etc/board.d/02_network b/target/linux/econet/base-files/etc/board.d/02_network
+index 8bb6b25b0b..1e1d3ea63e 100644
+--- a/target/linux/econet/base-files/etc/board.d/02_network
++++ b/target/linux/econet/base-files/etc/board.d/02_network
+@@ -11,7 +11,8 @@ econet_setup_interfaces()
+ 	dasan,h660gm-a-generic|\
+ 	econet,en7528-generic|\
+ 	jiofiber,jcow407|\
+-	jiofiber,jcow414)
++	jiofiber,jcow414|\
++	zte,h168n-v3.5)
+ 		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+ 		;;
+ 	*)
+diff --git a/target/linux/econet/dts/en751221_zte_h168n-v3.5-rfi.dts b/target/linux/econet/dts/en751221_zte_h168n-v3.5-rfi.dts
+new file mode 100644
+index 0000000000..e6aaa25898
+--- /dev/null
++++ b/target/linux/econet/dts/en751221_zte_h168n-v3.5-rfi.dts
+@@ -0,0 +1,147 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++#include "en751221.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/gpio/gpio.h>
++
++/ {
++    model = "ZTE ZXHN H168N V3.5";
++    compatible = "zte,h168n-v3.5", "econet,en751221";
++
++    keys {
++        compatible = "gpio-keys-polled";
++        poll-interval = <20>;
++
++        key-wlan {
++            label = "rfkill";
++            linux,code = <KEY_RFKILL>;
++            gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
++            debounce-interval = <30>;
++        };
++
++        key-wps {
++            label = "wps";
++            linux,code = <KEY_WPS_BUTTON>;
++            gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
++            debounce-interval = <30>;
++        };
++
++        key-reset {
++            label = "reset";
++            linux,code = <KEY_RESTART>;
++            gpios = <&gpio0 11 GPIO_ACTIVE_LOW>;
++            debounce-interval = <30>;
++        };
++    };
++
++    memory@0 {
++        device_type = "memory";
++        reg = <0x00000000 0x04000000>;
++    };
++
++    chosen {
++        stdout-path = "/serial@1fbf0000:115200";
++        linux,usable-memory-range = <0x00020000 0x03fe0000>;
++        h168n,ram-test-id = "v0.4-rfi-persistent-ro-01";
++    };
++};
++
++/* H168N NOR-RO-02: protected read-only factory calibration access. */
++&spi_ctrl {
++    status = "okay";
++    zte,ram-only-flash-protection;
++    zte,rfi-overlay-audit;
++    /delete-node/ nand@0;
++
++    flash@0 {
++        compatible = "jedec,spi-nor";
++        reg = <0>;
++        spi-max-frequency = <1000000>;
++        spi-rx-bus-width = <1>;
++        spi-tx-bus-width = <1>;
++
++        partitions {
++            compatible = "fixed-partitions";
++            #address-cells = <1>;
++            #size-cells = <1>;
++
++            partition@0 {
++                label = "bootloader";
++                reg = <0x000000 0x020000>;
++                read-only;
++            };
++
++            calibration: partition@20000 {
++                label = "factory-calibration";
++                reg = <0x020000 0x010000>;
++                read-only;
++            };
++
++            partition@30000 {
++                label = "factory-tag";
++                reg = <0x030000 0x010000>;
++                read-only;
++            };
++
++            partition@40000 {
++                label = "kernel";
++                reg = <0x040000 0x2a0000>;
++                read-only;
++            };
++
++            partition@2e0000 {
++                label = "rootfs";
++                reg = <0x2e0000 0x520000>;
++            };
++        };
++    };
++};
++
++&gmac0 {
++    status = "okay";
++};
++
++&switch0 {
++    status = "okay";
++};
++
++&fsw_port0 { status = "okay"; label = "lan1"; };
++&fsw_port1 { status = "okay"; label = "lan2"; };
++&fsw_port2 { status = "okay"; label = "lan3"; };
++&fsw_port3 { status = "okay"; label = "lan4"; };
++&fsw_port4 { status = "okay"; label = "port4"; };
++
++&fsw_phy0 { status = "okay"; };
++&fsw_phy1 { status = "okay"; };
++&fsw_phy2 { status = "okay"; };
++&fsw_phy3 { status = "okay"; };
++&fsw_phy4 { status = "okay"; };
++
++/* Experimental PCIe0 enablement - RAM boot testing */
++&pcie0 {
++    status = "okay";
++};
++
++/*
++ * Experiment H8: enable symmetric PAUSE on the MT7530 CPU port.
++ * RAM-boot testing only; effectiveness of GDM backpressure unverified.
++ */
++&switch0 {
++    ports {
++        port@6 {
++            fixed-link {
++                pause;
++            };
++        };
++    };
++};
++
++/* Load individual factory Wi-Fi calibration from protected SPI NOR. */
++&slot0 {
++    wifi@0,0 {
++        compatible = "mediatek,mt76";
++        reg = <0x0000 0 0 0 0>;
++
++        mediatek,mtd-eeprom = <&calibration 0x1000>;
++    };
++};
+diff --git a/target/linux/econet/dts/en751221_zte_h168n-v3.5.dts b/target/linux/econet/dts/en751221_zte_h168n-v3.5.dts
+new file mode 100644
+index 0000000000..45a5347447
+--- /dev/null
++++ b/target/linux/econet/dts/en751221_zte_h168n-v3.5.dts
+@@ -0,0 +1,123 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++#include "en751221.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/gpio/gpio.h>
++
++/ {
++    model = "ZTE ZXHN H168N V3.5";
++    compatible = "zte,h168n-v3.5", "econet,en751221";
++
++    keys {
++        compatible = "gpio-keys-polled";
++        poll-interval = <20>;
++
++        key-wlan {
++            label = "rfkill";
++            linux,code = <KEY_RFKILL>;
++            gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
++            debounce-interval = <30>;
++        };
++
++        key-wps {
++            label = "wps";
++            linux,code = <KEY_WPS_BUTTON>;
++            gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
++            debounce-interval = <30>;
++        };
++
++        key-reset {
++            label = "reset";
++            linux,code = <KEY_RESTART>;
++            gpios = <&gpio0 11 GPIO_ACTIVE_LOW>;
++            debounce-interval = <30>;
++        };
++    };
++
++    memory@0 {
++        device_type = "memory";
++        reg = <0x00000000 0x04000000>;
++    };
++
++    chosen {
++        stdout-path = "/serial@1fbf0000:115200";
++        linux,usable-memory-range = <0x00020000 0x03fe0000>;
++        h168n,ram-test-id = "v0.3a-recovery-rc1";
++    };
++};
++
++/* H168N NOR-RO-02: protected read-only factory calibration access. */
++&spi_ctrl {
++    status = "okay";
++    zte,ram-only-flash-protection;
++    /delete-node/ nand@0;
++
++    flash@0 {
++        compatible = "jedec,spi-nor";
++        reg = <0>;
++        spi-max-frequency = <1000000>;
++        spi-rx-bus-width = <1>;
++        spi-tx-bus-width = <1>;
++
++        partitions {
++            compatible = "fixed-partitions";
++            #address-cells = <1>;
++            #size-cells = <1>;
++
++            calibration: partition@21000 {
++                label = "factory-calibration";
++                reg = <0x21000 0x1000>;
++                read-only;
++            };
++        };
++    };
++};
++
++&gmac0 {
++    status = "okay";
++};
++
++&switch0 {
++    status = "okay";
++};
++
++&fsw_port0 { status = "okay"; label = "lan1"; };
++&fsw_port1 { status = "okay"; label = "lan2"; };
++&fsw_port2 { status = "okay"; label = "lan3"; };
++&fsw_port3 { status = "okay"; label = "lan4"; };
++&fsw_port4 { status = "okay"; label = "port4"; };
++
++&fsw_phy0 { status = "okay"; };
++&fsw_phy1 { status = "okay"; };
++&fsw_phy2 { status = "okay"; };
++&fsw_phy3 { status = "okay"; };
++&fsw_phy4 { status = "okay"; };
++
++/* Experimental PCIe0 enablement - RAM boot testing */
++&pcie0 {
++    status = "okay";
++};
++
++/*
++ * Experiment H8: enable symmetric PAUSE on the MT7530 CPU port.
++ * RAM-boot testing only; effectiveness of GDM backpressure unverified.
++ */
++&switch0 {
++    ports {
++        port@6 {
++            fixed-link {
++                pause;
++            };
++        };
++    };
++};
++
++/* Load individual factory Wi-Fi calibration from protected SPI NOR. */
++&slot0 {
++    wifi@0,0 {
++        compatible = "mediatek,mt76";
++        reg = <0x0000 0 0 0 0>;
++
++        mediatek,mtd-eeprom = <&calibration 0x0>;
++    };
++};
+diff --git a/target/linux/econet/en751221/config-6.18 b/target/linux/econet/en751221/config-6.18
+index 20a6674691..49e04981a9 100644
+--- a/target/linux/econet/en751221/config-6.18
++++ b/target/linux/econet/en751221/config-6.18
+@@ -231,3 +231,4 @@ CONFIG_ZLIB_INFLATE=y
+ CONFIG_ZSTD_COMMON=y
+ CONFIG_ZSTD_COMPRESS=y
+ CONFIG_ZSTD_DECOMPRESS=y
++
+diff --git a/target/linux/econet/image/en751221.mk b/target/linux/econet/image/en751221.mk
+index ec96a5ac20..b782fff1cd 100644
+--- a/target/linux/econet/image/en751221.mk
++++ b/target/linux/econet/image/en751221.mk
+@@ -92,3 +92,41 @@ define Device/zyxel_pmg5617ga
+   DEVICE_PACKAGES := kmod-usb3 kmod-mt7603 kmod-mt76x2
+ endef
+ TARGET_DEVICES += zyxel_pmg5617ga
++
++define Device/zte_h168n-v3.5
++  DEVICE_VENDOR := ZTE
++  DEVICE_MODEL := ZXHN H168N
++  DEVICE_VARIANT := V3.5
++  DEVICE_DTS := en751221_zte_h168n-v3.5
++  DEVICE_PACKAGES += ethtool -mtd
++  DEVICE_DESCRIPTION := RAM-only development image for ZTE ZXHN H168N V3.5
++  IMAGES :=
++endef
++TARGET_DEVICES += zte_h168n-v3.5
++
++define Device/zte_h168n-v3.5-v04
++  $(Device/zte_h168n-v3.5)
++  DEVICE_VARIANT := V3.5 v0.4
++  DEVICE_DTS := en751221_zte_h168n-v3.5-v04
++  DEVICE_DESCRIPTION := Persistent factory development profile
++  IMAGES :=
++endef
++TARGET_DEVICES += zte_h168n-v3.5-v04
++
++define Device/zte_h168n-v3.5-backup
++  $(Device/zte_h168n-v3.5)
++  DEVICE_VARIANT := V3.5 Backup
++  DEVICE_DTS := en751221_zte_h168n-v3.5-backup
++  DEVICE_DESCRIPTION := Read-only full flash backup image
++  IMAGES :=
++endef
++TARGET_DEVICES += zte_h168n-v3.5-backup
++
++define Device/zte_h168n-v3.5-rfi
++  $(Device/zte_h168n-v3.5-v04)
++  DEVICE_VARIANT := V3.5 RFI
++  DEVICE_DTS := en751221_zte_h168n-v3.5-rfi
++  DEVICE_DESCRIPTION := Reversible factory development profile
++  IMAGES :=
++endef
++TARGET_DEVICES += zte_h168n-v3.5-rfi
+diff --git a/target/linux/econet/patches-6.18/302-h168n-spi-read-only.patch b/target/linux/econet/patches-6.18/302-h168n-spi-read-only.patch
+new file mode 100644
+index 0000000000..a8bcc87960
+--- /dev/null
++++ b/target/linux/econet/patches-6.18/302-h168n-spi-read-only.patch
+@@ -0,0 +1,101 @@
++--- a/drivers/spi/spi-en7523.c
+++++ b/drivers/spi/spi-en7523.c
++@@ -232,11 +232,89 @@
++ 	return _ENSPI_MAX_XFER;
++ }
++ 
+++
+++/*
+++ * H168N NOR-RO-02:
+++ * Restrict SPI transactions to known single-bit NOR reads.
+++ * Validate the entire message before asserting chip select.
+++ */
+++static bool en7523_nor_read_allowed(struct spi_message *msg)
+++{
+++	struct spi_transfer *xfer;
+++	const u8 *tx;
+++	unsigned int header_len = 0;
+++	unsigned int expected_len;
+++	bool reading = false;
+++	u8 opcode = 0;
+++
+++	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
+++		if (!xfer->len || xfer->len > _ENSPI_MAX_XFER)
+++			return false;
+++
+++		if (xfer->cs_change)
+++			return false;
+++
+++		if (xfer->tx_buf && !xfer->rx_buf) {
+++			if (reading || xfer->tx_nbits != SPI_NBITS_SINGLE)
+++				return false;
+++
+++			tx = xfer->tx_buf;
+++
+++			if (!header_len)
+++				opcode = tx[0];
+++
+++			header_len += xfer->len;
+++
+++			if (header_len > 5)
+++				return false;
+++
+++		} else if (xfer->rx_buf && !xfer->tx_buf) {
+++			if (!header_len || xfer->rx_nbits != SPI_NBITS_SINGLE)
+++				return false;
+++
+++			reading = true;
+++		} else {
+++			return false;
+++		}
+++	}
+++
+++	if (!reading)
+++		return false;
+++
+++	switch (opcode) {
+++	case 0x9f: /* JEDEC identification */
+++	case 0x05: /* Status register 1 */
+++	case 0x35: /* Status register 2 */
+++	case 0x15: /* Status register 3 */
+++		expected_len = 1;
+++		break;
+++	case 0x03: /* Read data */
+++		expected_len = 4;
+++		break;
+++	case 0x0b: /* Fast read */
+++	case 0x5a: /* Read SFDP */
+++		expected_len = 5;
+++		break;
+++	default:
+++		return false;
+++	}
+++
+++	return header_len == expected_len;
+++}
+++
++ static int transfer_one_message(struct spi_controller *ctrl, struct spi_message *msg)
++ {
++ 	struct spi_transfer *xfer;
++ 	int next_xfer_is_rx = 0;
++ 
+++
+++	if (!en7523_nor_read_allowed(msg)) {
+++		msg->actual_length = 0;
+++		msg->status = -EPERM;
+++		spi_finalize_current_message(ctrl);
+++		return 0;
+++	}
+++
++ 	manual_begin_cmd();
++ 	set_cs(0);
++ 	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
++@@ -281,7 +359,7 @@
++ 
++ 	ctrl->dev.of_node = pdev->dev.of_node;
++ 	ctrl->flags = SPI_CONTROLLER_HALF_DUPLEX;
++-	ctrl->mode_bits = SPI_RX_DUAL | SPI_TX_DUAL;
+++	ctrl->mode_bits = 0;
++ 	ctrl->max_transfer_size = max_transfer_size;
++ 	ctrl->transfer_one_message = transfer_one_message;
++ 	err = devm_spi_register_controller(&pdev->dev, ctrl);
+diff --git a/target/linux/econet/patches-6.18/303-h168n-rfi-overlay-audit.patch b/target/linux/econet/patches-6.18/303-h168n-rfi-overlay-audit.patch
+new file mode 100644
+index 0000000000..f344d83d51
+--- /dev/null
++++ b/target/linux/econet/patches-6.18/303-h168n-rfi-overlay-audit.patch
+@@ -0,0 +1,514 @@
++--- a/drivers/spi/spi-en7523.c
+++++ b/drivers/spi/spi-en7523.c
++@@ -4,6 +4,15 @@
++ #include <linux/platform_device.h>
++ #include <linux/mod_devicetable.h>
++ #include <linux/spi/spi.h>
+++#include <linux/of.h>
+++
+++#include "h168n_overlay_policy.h"
+++
+++struct en7523_rfi_state {
+++	bool audit_enabled;
+++	bool checked;
+++	u32 overlay_start;
+++};
++ 
++ 
++ #define ENSPI_READ_IDLE_EN			0x0004
++@@ -302,6 +311,126 @@
++ 	return header_len == expected_len;
++ }
++ 
+++
+++/*
+++ * NOR-RFI-AUDIT-01
+++ *
+++ * Use the existing single-bit NOR read transaction
+++ * path to inspect the installed firmware.
+++ *
+++ * This callback performs READ DATA (0x03) only.
+++ */
+++static int en7523_rfi_read(void *context, hp_u32 offset,
+++			  hp_u8 *buffer, hp_u32 length)
+++{
+++	u8 command[4] = {
+++		0x03,
+++		offset >> 16,
+++		offset >> 8,
+++		offset
+++	};
+++
+++	struct spi_transfer tx = {
+++		.tx_buf = command,
+++		.len = sizeof(command),
+++		.tx_nbits = SPI_NBITS_SINGLE,
+++	};
+++
+++	struct spi_transfer rx = {
+++		.rx_buf = buffer,
+++		.len = length,
+++		.rx_nbits = SPI_NBITS_SINGLE,
+++	};
+++
+++	(void)context;
+++
+++	if (!length || length > _ENSPI_MAX_XFER ||
+++	    offset >= HP_CAPACITY ||
+++	    length > HP_CAPACITY - offset)
+++		return -EINVAL;
+++
+++	manual_begin_cmd();
+++	set_cs(0);
+++
+++	xfer_write(&tx, 1);
+++	xfer_read(&rx);
+++
+++	set_cs(1);
+++	manual_end_cmd();
+++
+++	return 0;
+++}
+++
+++/*
+++ * Perform the audit once, while the SPI controller
+++ * is serialised and after a normal read transaction.
+++ *
+++ * HP_CAPACITY is the expected board geometry.
+++ * This is not yet hardware capacity authorisation.
+++ */
+++static void en7523_rfi_audit(struct spi_controller *ctrl)
+++{
+++	struct en7523_rfi_state *state =
+++		spi_controller_get_devdata(ctrl);
+++
+++	if (!state->audit_enabled || state->checked)
+++		return;
+++
+++	state->checked = true;
+++
+++	if (hp_detect(en7523_rfi_read, NULL,
+++		      HP_CAPACITY, true,
+++		      &state->overlay_start)) {
+++
+++		dev_info(&ctrl->dev,
+++			 "RFI AUDIT: valid layout, overlay 0x%08x-0x%08x; writes blocked\n",
+++			 state->overlay_start, HP_CAPACITY);
+++
+++	} else {
+++
+++		state->overlay_start = 0;
+++
+++		dev_info(&ctrl->dev,
+++			 "RFI AUDIT: no valid RFI layout; read-only enforced\n");
+++	}
+++}
+++
+++/*
+++ * Evaluate candidate write messages.
+++ * This function does not execute any flash command.
+++ */
+++static bool en7523_rfi_audit_mutation(
+++	struct spi_controller *ctrl,
+++	struct spi_message *msg)
+++{
+++	struct en7523_rfi_state *state =
+++		spi_controller_get_devdata(ctrl);
+++
+++	struct spi_transfer *xfer;
+++	u8 command[260];
+++	unsigned int length = 0;
+++
+++	if (!state->audit_enabled || !state->overlay_start)
+++		return false;
+++
+++	list_for_each_entry(xfer, &msg->transfers, transfer_list) {
+++
+++		if (!xfer->len ||
+++		    xfer->len > sizeof(command)-length ||
+++		    !xfer->tx_buf || xfer->rx_buf ||
+++		    xfer->tx_nbits != SPI_NBITS_SINGLE ||
+++		    xfer->cs_change || xfer->cs_off)
+++			return false;
+++
+++		memcpy(command+length, xfer->tx_buf, xfer->len);
+++
+++		length += xfer->len;
+++	}
+++
+++	return hp_mutation_allowed(
+++		state->overlay_start, command, length);
+++}
+++
++ static int transfer_one_message(struct spi_controller *ctrl, struct spi_message *msg)
++ {
++ 	struct spi_transfer *xfer;
++@@ -309,6 +438,11 @@
++ 
++ 
++ 	if (!en7523_nor_read_allowed(msg)) {
+++
+++		if (en7523_rfi_audit_mutation(ctrl, msg))
+++			dev_info_ratelimited(&ctrl->dev,
+++				"RFI AUDIT: valid mutation candidate blocked\n");
+++
++ 		msg->actual_length = 0;
++ 		msg->status = -EPERM;
++ 		spi_finalize_current_message(ctrl);
++@@ -332,6 +466,8 @@
++ 	set_cs(1);
++ 	manual_end_cmd();
++ 
+++	en7523_rfi_audit(ctrl);
+++
++ 	msg->status = 0;
++ 	spi_finalize_current_message(ctrl);
++ 
++@@ -341,13 +477,19 @@
++ static int spi_probe(struct platform_device *pdev)
++ {
++ 	struct spi_controller *ctrl;
+++	struct en7523_rfi_state *state;
++ 	int err;
++ 
++-	ctrl = devm_spi_alloc_host(&pdev->dev, 0);
+++	ctrl = devm_spi_alloc_host(&pdev->dev, sizeof(*state));
++ 	if (!ctrl) {
++ 		dev_err(&pdev->dev, "Error allocating SPI controller\n");
++ 		return -ENOMEM;
++ 	}
+++
+++	state = spi_controller_get_devdata(ctrl);
+++
+++	state->audit_enabled = of_property_read_bool(
+++		pdev->dev.of_node, "zte,rfi-overlay-audit");
++ 
++ 	iobase = devm_platform_get_and_ioremap_resource(pdev, 0, NULL);
++ 	if (IS_ERR(iobase)) {
++--- /dev/null
+++++ b/drivers/spi/h168n_overlay_policy.h
++@@ -0,0 +1,324 @@
+++/* SPDX-License-Identifier: GPL-2.0-only */
+++
+++#ifndef H168N_OVERLAY_POLICY_H
+++#define H168N_OVERLAY_POLICY_H
+++
+++#ifdef __KERNEL__
+++#include <linux/types.h>
+++
+++typedef u8 hp_u8;
+++typedef u32 hp_u32;
+++typedef u64 hp_u64;
+++
+++#else
+++#include <stdint.h>
+++#include <stdbool.h>
+++#include <stddef.h>
+++
+++typedef uint8_t hp_u8;
+++typedef uint32_t hp_u32;
+++typedef uint64_t hp_u64;
+++#endif
+++
+++#define HP_CAPACITY       0x800000U
+++#define HP_SECTOR         0x10000U
+++#define HP_PAGE           256U
+++
+++#define HP_KERNEL_START   0x40000U
+++#define HP_KERNEL_ALLOC   0x2a0000U
+++
+++#define HP_ROOTFS_START   0x2e0000U
+++#define HP_ROOTFS_ALLOC   0x4e0000U
+++
+++typedef int (*hp_read_fn)(
+++    void *context,
+++    hp_u32 offset,
+++    hp_u8 *buffer,
+++    hp_u32 length
+++);
+++
+++static hp_u32 hp_be32(const hp_u8 *p)
+++{
+++    return ((hp_u32)p[0] << 24)
+++         | ((hp_u32)p[1] << 16)
+++         | ((hp_u32)p[2] << 8)
+++         | p[3];
+++}
+++
+++static hp_u64 hp_le64(const hp_u8 *p)
+++{
+++    hp_u64 value = 0;
+++    unsigned int i;
+++
+++    for (i = 0; i < 8; i++)
+++        value |= (hp_u64)p[i] << (8 * i);
+++
+++    return value;
+++}
+++
+++static hp_u32 hp_align(hp_u32 n)
+++{
+++    return (n + HP_SECTOR - 1)
+++           & ~(HP_SECTOR - 1);
+++}
+++
+++static hp_u32 hp_crc_update(
+++    hp_u32 crc,
+++    const hp_u8 *data,
+++    hp_u32 length
+++)
+++{
+++    hp_u32 i;
+++    unsigned int bit;
+++
+++    for (i = 0; i < length; i++) {
+++
+++        crc ^= data[i];
+++
+++        for (bit = 0; bit < 8; bit++)
+++            crc = (crc >> 1)
+++                ^ (0xedb88320U & (0U - (crc & 1U)));
+++    }
+++
+++    return crc;
+++}
+++
+++static bool hp_crc_range(
+++    hp_read_fn read,
+++    void *context,
+++    hp_u32 offset,
+++    hp_u32 length,
+++    hp_u32 expected
+++)
+++{
+++    hp_u8 buffer[256];
+++    hp_u32 crc = 0xffffffffU;
+++
+++    if (offset > HP_CAPACITY ||
+++        length > HP_CAPACITY - offset)
+++        return false;
+++
+++    while (length) {
+++
+++        hp_u32 chunk = length;
+++
+++        if (chunk > sizeof(buffer))
+++            chunk = sizeof(buffer);
+++
+++        if (read(context, offset, buffer, chunk))
+++            return false;
+++
+++        crc = hp_crc_update(crc, buffer, chunk);
+++
+++        offset += chunk;
+++        length -= chunk;
+++    }
+++
+++    return (crc ^ 0xffffffffU) == expected;
+++}
+++
+++/*
+++ * Detect a valid Max Storage RFI installation.
+++ * A failed check always leaves overlay_start at zero.
+++ */
+++
+++static bool hp_detect(
+++    hp_read_fn read,
+++    void *context,
+++    hp_u32 capacity,
+++    bool persistent_enabled,
+++    hp_u32 *overlay_start
+++)
+++{
+++    hp_u8 h[256];
+++    hp_u8 sb[96];
+++
+++    hp_u32 klen, koff;
+++    hp_u32 rlen, roff;
+++    hp_u32 overlay;
+++    hp_u64 bytes_used;
+++
+++    *overlay_start = 0;
+++
+++    if (!persistent_enabled || capacity != HP_CAPACITY)
+++        return false;
+++
+++    if (read(context, HP_KERNEL_START, h, sizeof(h)))
+++        return false;
+++
+++    if (hp_be32(h) != 0x99999999U ||
+++        hp_be32(h+4) != 0x44444444U ||
+++        hp_be32(h+8) != 0x55555555U ||
+++        hp_be32(h+12) != 0xaaaaaaaaU)
+++        return false;
+++
+++    if (hp_be32(h+0x10) != 0x28U)
+++        return false;
+++
+++    if ((hp_crc_update(
+++             0xffffffffU, h+0x3c, 164
+++         ) ^ 0xffffffffU) != hp_be32(h+0xe0))
+++        return false;
+++
+++    if (hp_be32(h+0x40) != 0 ||
+++        hp_be32(h+0x44) != 0xffffU ||
+++        hp_be32(h+0x48) != 0x1401U)
+++        return false;
+++
+++    if (h[0x68] || h[0x69])
+++        return false;
+++
+++    if (hp_be32(h+0x88) != HP_KERNEL_START ||
+++        hp_be32(h+0x8c) != HP_KERNEL_ALLOC ||
+++        hp_be32(h+0x90) != HP_ROOTFS_START ||
+++        hp_be32(h+0x94) != HP_ROOTFS_ALLOC)
+++        return false;
+++
+++    if (hp_be32(h+0xf4) == 0xffffffffU)
+++        return false;
+++
+++    klen = hp_be32(h+0x70);
+++    koff = hp_be32(h+0x74);
+++
+++    rlen = hp_be32(h+0x7c);
+++    roff = hp_be32(h+0x80);
+++
+++    if (koff != 0x100U ||
+++        roff != HP_ROOTFS_START - HP_KERNEL_START)
+++        return false;
+++
+++    if (klen < 13 || klen > HP_KERNEL_ALLOC-koff)
+++        return false;
+++
+++    if (rlen < sizeof(sb) || rlen > HP_ROOTFS_ALLOC)
+++        return false;
+++
+++    if (read(context, HP_ROOTFS_START, sb, sizeof(sb)))
+++        return false;
+++
+++    if (sb[0] != 'h' || sb[1] != 's' ||
+++        sb[2] != 'q' || sb[3] != 's')
+++        return false;
+++
+++    if (sb[28] != 4 || sb[29] != 0)
+++        return false;
+++
+++    bytes_used = hp_le64(sb+40);
+++
+++    if (bytes_used < sizeof(sb) || bytes_used > rlen)
+++        return false;
+++
+++    overlay = hp_align(
+++        HP_ROOTFS_START + (hp_u32)bytes_used
+++    );
+++
+++    if (overlay != hp_align(HP_ROOTFS_START+rlen))
+++        return false;
+++
+++    if (overlay <= HP_ROOTFS_START ||
+++        overlay >= HP_CAPACITY)
+++        return false;
+++
+++    if (!hp_crc_range(
+++        read, context,
+++        HP_KERNEL_START+koff, klen,
+++        hp_be32(h+0x78)))
+++        return false;
+++
+++    if (!hp_crc_range(
+++        read, context,
+++        HP_ROOTFS_START, rlen,
+++        hp_be32(h+0x84)))
+++        return false;
+++
+++    *overlay_start = overlay;
+++
+++    return true;
+++}
+++
+++/*
+++ * Validate the complete address range.
+++ * Subtraction avoids end-address overflow.
+++ */
+++
+++static bool hp_inside(
+++    hp_u32 overlay,
+++    hp_u32 address,
+++    hp_u32 length
+++)
+++{
+++    if (!overlay || !length)
+++        return false;
+++
+++    if (address < overlay || address >= HP_CAPACITY)
+++        return false;
+++
+++    return length <= HP_CAPACITY-address;
+++}
+++
+++/*
+++ * Validate one complete, transmit-only SPI command.
+++ * Message framing is checked separately by the driver.
+++ */
+++
+++static bool hp_mutation_allowed(
+++    hp_u32 overlay,
+++    const hp_u8 *cmd,
+++    hp_u32 length
+++)
+++{
+++    hp_u32 address;
+++    hp_u32 payload;
+++
+++    if (overlay <= HP_ROOTFS_START ||
+++        overlay >= HP_CAPACITY ||
+++        overlay % HP_SECTOR)
+++        return false;
+++
+++    if (!cmd || !length)
+++        return false;
+++
+++    switch (cmd[0]) {
+++
+++    case 0x06: /* Write enable */
+++    case 0x04: /* Write disable */
+++
+++        return length == 1;
+++
+++    case 0x02: /* Page program */
+++
+++        if (length < 5 || length > HP_PAGE+4)
+++            return false;
+++
+++        address = ((hp_u32)cmd[1] << 16)
+++                | ((hp_u32)cmd[2] << 8)
+++                | cmd[3];
+++
+++        payload = length-4;
+++
+++        if ((address % HP_PAGE) + payload > HP_PAGE)
+++            return false;
+++
+++        return hp_inside(overlay, address, payload);
+++
+++    case 0xd8: /* 64 KiB sector erase */
+++
+++        if (length != 4)
+++            return false;
+++
+++        address = ((hp_u32)cmd[1] << 16)
+++                | ((hp_u32)cmd[2] << 8)
+++                | cmd[3];
+++
+++        if (address % HP_SECTOR)
+++            return false;
+++
+++        return hp_inside(overlay, address, HP_SECTOR);
+++
+++    default:
+++
+++        return false;
+++    }
+++}
+++
+++#endif
+diff --git a/target/linux/econet/patches-6.18/304-h168n-rfi-geometry-audit.patch b/target/linux/econet/patches-6.18/304-h168n-rfi-geometry-audit.patch
+new file mode 100644
+index 0000000000..cf27be1a31
+--- /dev/null
++++ b/target/linux/econet/patches-6.18/304-h168n-rfi-geometry-audit.patch
+@@ -0,0 +1,227 @@
++--- /dev/null
+++++ b/drivers/spi/h168n_geometry_policy.h
++@@ -0,0 +1,55 @@
+++/* SPDX-License-Identifier: GPL-2.0-only */
+++
+++#ifndef H168N_GEOMETRY_POLICY_H
+++#define H168N_GEOMETRY_POLICY_H
+++
+++#include "h168n_overlay_policy.h"
+++
+++struct hp_geometry {
+++    hp_u8 jedec[3];
+++
+++    hp_u64 capacity;
+++    hp_u32 erase_size;
+++    hp_u32 page_size;
+++    hp_u32 write_size;
+++
+++    hp_u8 address_bytes;
+++    hp_u8 read_opcode;
+++    hp_u8 program_opcode;
+++    hp_u8 erase_opcode;
+++    hp_u8 read_dummy;
+++    hp_u8 chip_select;
+++
+++    bool uniform_erase;
+++    bool single_bit_protocol;
+++};
+++
+++static bool hp_geometry_valid(
+++    const struct hp_geometry *g
+++)
+++{
+++    if (!g)
+++        return false;
+++
+++    return
+++        g->jedec[0] == 0xef &&
+++        g->jedec[1] == 0x40 &&
+++        g->jedec[2] == 0x17 &&
+++
+++        g->capacity == HP_CAPACITY &&
+++        g->erase_size == HP_SECTOR &&
+++        g->page_size == HP_PAGE &&
+++        g->write_size == 1 &&
+++
+++        g->address_bytes == 3 &&
+++        g->read_opcode == 0x03 &&
+++        g->program_opcode == 0x02 &&
+++        g->erase_opcode == 0xd8 &&
+++        g->read_dummy == 0 &&
+++        g->chip_select == 0 &&
+++
+++        g->uniform_erase &&
+++        g->single_bit_protocol;
+++}
+++
+++#endif
++--- a/drivers/spi/spi-en7523.c
+++++ b/drivers/spi/spi-en7523.c
++@@ -6,7 +6,10 @@
++ #include <linux/spi/spi.h>
++ #include <linux/of.h>
++ 
++-#include "h168n_overlay_policy.h"
+++#include <linux/spi/spi-mem.h>
+++#include <linux/mtd/spi-nor.h>
+++
+++#include "h168n_geometry_policy.h"
++ 
++ struct en7523_rfi_state {
++ 	bool audit_enabled;
++@@ -260,7 +263,7 @@
++ 		if (!xfer->len || xfer->len > _ENSPI_MAX_XFER)
++ 			return false;
++ 
++-		if (xfer->cs_change)
+++		if (xfer->cs_change || xfer->cs_off)
++ 			return false;
++ 
++ 		if (xfer->tx_buf && !xfer->rx_buf) {
++@@ -362,32 +365,128 @@
++ }
++ 
++ /*
++- * Perform the audit once, while the SPI controller
++- * is serialised and after a normal read transaction.
+++ * NOR-RFI-GEOMETRY-AUDIT-02
++  *
++- * HP_CAPACITY is the expected board geometry.
++- * This is not yet hardware capacity authorisation.
+++ * Collect the real geometry from the SPI NOR
+++ * subsystem after MTD parameters are populated.
+++ *
+++ * Until then, defer the audit and retain the
+++ * unconditional read-only policy.
++  */
++-static void en7523_rfi_audit(struct spi_controller *ctrl)
+++static int en7523_rfi_get_geometry(
+++	struct spi_device *spi,
+++	struct hp_geometry *g)
+++{
+++	struct spi_mem *mem;
+++	struct spi_nor *nor;
+++	struct mtd_info *mtd;
+++
+++	if (!spi || !spi->dev.driver)
+++		return -EAGAIN;
+++
+++	if (strcmp(spi->dev.driver->name, "spi-nor"))
+++		return -EINVAL;
+++
+++	if (!of_device_is_compatible(
+++		    spi->dev.of_node, "jedec,spi-nor"))
+++		return -EINVAL;
+++
+++	mem = spi_get_drvdata(spi);
+++
+++	if (!mem || mem->spi != spi)
+++		return -EAGAIN;
+++
+++	nor = spi_mem_get_drvdata(mem);
+++
+++	if (!nor || nor->spimem != mem ||
+++	    nor->dev != &spi->dev)
+++		return -EAGAIN;
+++
+++	mtd = &nor->mtd;
+++
+++	if (!mtd->size || !mtd->erasesize ||
+++	    !mtd->writebufsize || !mtd->_read ||
+++	    !mtd->_write)
+++		return -EAGAIN;
+++
+++	if (mtd->dev.parent != &spi->dev ||
+++	    mtd->type != MTD_NORFLASH ||
+++	    !mtd->_erase || !nor->id)
+++		return -EINVAL;
+++
+++	memset(g, 0, sizeof(*g));
+++
+++	memcpy(g->jedec, nor->id, sizeof(g->jedec));
+++
+++	g->capacity = mtd->size;
+++	g->erase_size = mtd->erasesize;
+++	g->page_size = mtd->writebufsize;
+++	g->write_size = mtd->writesize;
+++
+++	g->address_bytes = nor->addr_nbytes;
+++	g->read_opcode = nor->read_opcode;
+++	g->program_opcode = nor->program_opcode;
+++	g->erase_opcode = nor->erase_opcode;
+++	g->read_dummy = nor->read_dummy;
+++	g->chip_select = spi_get_chipselect(spi, 0);
+++
+++	g->uniform_erase =
+++		!mtd->numeraseregions &&
+++		!mtd->erasesize_minor;
+++
+++	g->single_bit_protocol =
+++		nor->read_proto == SNOR_PROTO_1_1_1 &&
+++		nor->write_proto == SNOR_PROTO_1_1_1 &&
+++		nor->reg_proto == SNOR_PROTO_1_1_1;
+++
+++	return 0;
+++}
+++
+++static void en7523_rfi_audit(
+++	struct spi_controller *ctrl,
+++	struct spi_device *spi)
++ {
++ 	struct en7523_rfi_state *state =
++ 		spi_controller_get_devdata(ctrl);
++ 
+++	struct hp_geometry geometry;
+++	int ret;
+++
++ 	if (!state->audit_enabled || state->checked)
++ 		return;
++ 
+++	ret = en7523_rfi_get_geometry(spi, &geometry);
+++
+++	/* NOR identification may still be in progress. */
+++	if (ret == -EAGAIN)
+++		return;
+++
++ 	state->checked = true;
+++	state->overlay_start = 0;
+++
+++	if (ret || !hp_geometry_valid(&geometry)) {
+++		dev_warn(&ctrl->dev,
+++			 "RFI GEOMETRY: unsupported hardware; read-only enforced\n");
+++		return;
+++	}
+++
+++	dev_info(&ctrl->dev,
+++		 "RFI GEOMETRY: verified %02x %02x %02x, %llu bytes, erase %u, page %u\n",
+++		 geometry.jedec[0],
+++		 geometry.jedec[1],
+++		 geometry.jedec[2],
+++		 (unsigned long long)geometry.capacity,
+++		 geometry.erase_size,
+++		 geometry.page_size);
++ 
++ 	if (hp_detect(en7523_rfi_read, NULL,
++-		      HP_CAPACITY, true,
+++		      (u32)geometry.capacity, true,
++ 		      &state->overlay_start)) {
++ 
++ 		dev_info(&ctrl->dev,
++ 			 "RFI AUDIT: valid layout, overlay 0x%08x-0x%08x; writes blocked\n",
++ 			 state->overlay_start, HP_CAPACITY);
++-
++ 	} else {
++-
++ 		state->overlay_start = 0;
++ 
++ 		dev_info(&ctrl->dev,
++@@ -466,7 +565,7 @@
++ 	set_cs(1);
++ 	manual_end_cmd();
++ 
++-	en7523_rfi_audit(ctrl);
+++	en7523_rfi_audit(ctrl, msg->spi);
++ 
++ 	msg->status = 0;
++ 	spi_finalize_current_message(ctrl);

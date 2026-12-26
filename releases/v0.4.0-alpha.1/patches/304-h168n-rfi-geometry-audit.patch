@@ -1,0 +1,227 @@
+--- /dev/null
++++ b/drivers/spi/h168n_geometry_policy.h
+@@ -0,0 +1,55 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++
++#ifndef H168N_GEOMETRY_POLICY_H
++#define H168N_GEOMETRY_POLICY_H
++
++#include "h168n_overlay_policy.h"
++
++struct hp_geometry {
++    hp_u8 jedec[3];
++
++    hp_u64 capacity;
++    hp_u32 erase_size;
++    hp_u32 page_size;
++    hp_u32 write_size;
++
++    hp_u8 address_bytes;
++    hp_u8 read_opcode;
++    hp_u8 program_opcode;
++    hp_u8 erase_opcode;
++    hp_u8 read_dummy;
++    hp_u8 chip_select;
++
++    bool uniform_erase;
++    bool single_bit_protocol;
++};
++
++static bool hp_geometry_valid(
++    const struct hp_geometry *g
++)
++{
++    if (!g)
++        return false;
++
++    return
++        g->jedec[0] == 0xef &&
++        g->jedec[1] == 0x40 &&
++        g->jedec[2] == 0x17 &&
++
++        g->capacity == HP_CAPACITY &&
++        g->erase_size == HP_SECTOR &&
++        g->page_size == HP_PAGE &&
++        g->write_size == 1 &&
++
++        g->address_bytes == 3 &&
++        g->read_opcode == 0x03 &&
++        g->program_opcode == 0x02 &&
++        g->erase_opcode == 0xd8 &&
++        g->read_dummy == 0 &&
++        g->chip_select == 0 &&
++
++        g->uniform_erase &&
++        g->single_bit_protocol;
++}
++
++#endif
+--- a/drivers/spi/spi-en7523.c
++++ b/drivers/spi/spi-en7523.c
+@@ -6,7 +6,10 @@
+ #include <linux/spi/spi.h>
+ #include <linux/of.h>
+ 
+-#include "h168n_overlay_policy.h"
++#include <linux/spi/spi-mem.h>
++#include <linux/mtd/spi-nor.h>
++
++#include "h168n_geometry_policy.h"
+ 
+ struct en7523_rfi_state {
+ 	bool audit_enabled;
+@@ -260,7 +263,7 @@
+ 		if (!xfer->len || xfer->len > _ENSPI_MAX_XFER)
+ 			return false;
+ 
+-		if (xfer->cs_change)
++		if (xfer->cs_change || xfer->cs_off)
+ 			return false;
+ 
+ 		if (xfer->tx_buf && !xfer->rx_buf) {
+@@ -362,32 +365,128 @@
+ }
+ 
+ /*
+- * Perform the audit once, while the SPI controller
+- * is serialised and after a normal read transaction.
++ * NOR-RFI-GEOMETRY-AUDIT-02
+  *
+- * HP_CAPACITY is the expected board geometry.
+- * This is not yet hardware capacity authorisation.
++ * Collect the real geometry from the SPI NOR
++ * subsystem after MTD parameters are populated.
++ *
++ * Until then, defer the audit and retain the
++ * unconditional read-only policy.
+  */
+-static void en7523_rfi_audit(struct spi_controller *ctrl)
++static int en7523_rfi_get_geometry(
++	struct spi_device *spi,
++	struct hp_geometry *g)
++{
++	struct spi_mem *mem;
++	struct spi_nor *nor;
++	struct mtd_info *mtd;
++
++	if (!spi || !spi->dev.driver)
++		return -EAGAIN;
++
++	if (strcmp(spi->dev.driver->name, "spi-nor"))
++		return -EINVAL;
++
++	if (!of_device_is_compatible(
++		    spi->dev.of_node, "jedec,spi-nor"))
++		return -EINVAL;
++
++	mem = spi_get_drvdata(spi);
++
++	if (!mem || mem->spi != spi)
++		return -EAGAIN;
++
++	nor = spi_mem_get_drvdata(mem);
++
++	if (!nor || nor->spimem != mem ||
++	    nor->dev != &spi->dev)
++		return -EAGAIN;
++
++	mtd = &nor->mtd;
++
++	if (!mtd->size || !mtd->erasesize ||
++	    !mtd->writebufsize || !mtd->_read ||
++	    !mtd->_write)
++		return -EAGAIN;
++
++	if (mtd->dev.parent != &spi->dev ||
++	    mtd->type != MTD_NORFLASH ||
++	    !mtd->_erase || !nor->id)
++		return -EINVAL;
++
++	memset(g, 0, sizeof(*g));
++
++	memcpy(g->jedec, nor->id, sizeof(g->jedec));
++
++	g->capacity = mtd->size;
++	g->erase_size = mtd->erasesize;
++	g->page_size = mtd->writebufsize;
++	g->write_size = mtd->writesize;
++
++	g->address_bytes = nor->addr_nbytes;
++	g->read_opcode = nor->read_opcode;
++	g->program_opcode = nor->program_opcode;
++	g->erase_opcode = nor->erase_opcode;
++	g->read_dummy = nor->read_dummy;
++	g->chip_select = spi_get_chipselect(spi, 0);
++
++	g->uniform_erase =
++		!mtd->numeraseregions &&
++		!mtd->erasesize_minor;
++
++	g->single_bit_protocol =
++		nor->read_proto == SNOR_PROTO_1_1_1 &&
++		nor->write_proto == SNOR_PROTO_1_1_1 &&
++		nor->reg_proto == SNOR_PROTO_1_1_1;
++
++	return 0;
++}
++
++static void en7523_rfi_audit(
++	struct spi_controller *ctrl,
++	struct spi_device *spi)
+ {
+ 	struct en7523_rfi_state *state =
+ 		spi_controller_get_devdata(ctrl);
+ 
++	struct hp_geometry geometry;
++	int ret;
++
+ 	if (!state->audit_enabled || state->checked)
+ 		return;
+ 
++	ret = en7523_rfi_get_geometry(spi, &geometry);
++
++	/* NOR identification may still be in progress. */
++	if (ret == -EAGAIN)
++		return;
++
+ 	state->checked = true;
++	state->overlay_start = 0;
++
++	if (ret || !hp_geometry_valid(&geometry)) {
++		dev_warn(&ctrl->dev,
++			 "RFI GEOMETRY: unsupported hardware; read-only enforced\n");
++		return;
++	}
++
++	dev_info(&ctrl->dev,
++		 "RFI GEOMETRY: verified %02x %02x %02x, %llu bytes, erase %u, page %u\n",
++		 geometry.jedec[0],
++		 geometry.jedec[1],
++		 geometry.jedec[2],
++		 (unsigned long long)geometry.capacity,
++		 geometry.erase_size,
++		 geometry.page_size);
+ 
+ 	if (hp_detect(en7523_rfi_read, NULL,
+-		      HP_CAPACITY, true,
++		      (u32)geometry.capacity, true,
+ 		      &state->overlay_start)) {
+ 
+ 		dev_info(&ctrl->dev,
+ 			 "RFI AUDIT: valid layout, overlay 0x%08x-0x%08x; writes blocked\n",
+ 			 state->overlay_start, HP_CAPACITY);
+-
+ 	} else {
+-
+ 		state->overlay_start = 0;
+ 
+ 		dev_info(&ctrl->dev,
+@@ -466,7 +565,7 @@
+ 	set_cs(1);
+ 	manual_end_cmd();
+ 
+-	en7523_rfi_audit(ctrl);
++	en7523_rfi_audit(ctrl, msg->spi);
+ 
+ 	msg->status = 0;
+ 	spi_finalize_current_message(ctrl);
