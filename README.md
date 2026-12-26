@@ -45,6 +45,8 @@ EcoNet EN751221 (MIPS 34Kc), 64 MiB RAM, 8 MiB SPI NOR, four Fast Ethernet ports
 
 ## Development history
 
+![Ethernet development across releases](assets/h168n-ethernet-development.png)
+
 - [v0.1a](https://github.com/xeXistenZx/zte-h168n-openwrt/releases/tag/v0.1a): early RAM boot and Ethernet investigation (approximately 3.85 Mbps in early tests).
 - [v0.2.0-alpha.1](releases/v0.2.0-alpha.1/RELEASE_NOTES.md): integrated Ethernet and USB detection; approximately 68 Mbps local TCP.
 - [v0.3.0-alpha.1](releases/v0.3.0-alpha.1/RELEASE_NOTES.md): near-line-rate Ethernet, Wi-Fi, LuCI, calibration retrieval and USB-root edition.
