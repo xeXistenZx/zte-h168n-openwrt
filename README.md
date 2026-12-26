@@ -1,3 +1,27 @@
+<!-- V04-SAFETY-NOTICE -->
+> [!WARNING]
+> **Important notice — v0.4 experimental release**
+>
+> Internal flash write protection was deliberately enabled during this
+> development stage to validate installation safety, flash integrity
+> and preservation of factory data before permitting runtime flash writes.
+>
+> Configuration changes and installed packages are not retained after restarting.
+>
+> Development of v0.4.1 is underway to enable persistent configuration
+> storage and package installation while maintaining protection
+> of critical factory regions.
+>
+> Restoration to the original Orange firmware has been successfully tested
+> using the emergency recovery page and serial access.
+> However, the recovery image is not currently publicly available,
+> pending permission to redistribute the original firmware.
+>
+> Users who depend on DSL connectivity or require an immediately
+> available rollback option are advised to wait.
+
+<!-- END-V04-SAFETY-NOTICE -->
+
 # OpenWrt for ZTE ZXHN H168N V3.5
 
 [العربية](README.ar.md) | [Downloads](https://github.com/xeXistenZx/zte-h168n-openwrt/releases) | [Contributing](CONTRIBUTING.md)
