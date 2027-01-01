@@ -1,25 +1,15 @@
 <!-- V04-SAFETY-NOTICE -->
 > [!WARNING]
-> **Important notice — v0.4 experimental release**
+> The experimental v0.4 release has been withdrawn.
+> Its runtime flash-write restrictions prevent ordinary
+> firmware upgrades.
 >
-> Internal flash write protection was deliberately enabled during this
-> development stage to validate installation safety, flash integrity
-> and preservation of factory data before permitting runtime flash writes.
+> v0.5.0 introduces persistent storage and guarded upgrades.
+> Do not attempt ordinary sysupgrade from v0.4.
 >
-> Configuration changes and installed packages are not retained after restarting.
->
-> Development of v0.4.1 is underway to enable persistent configuration
-> storage and package installation while maintaining protection
-> of critical factory regions.
->
-> Restoration to the original Orange firmware has been successfully tested
-> using the emergency recovery page and serial access.
-> However, the recovery image is not currently publicly available,
-> pending permission to redistribute the original firmware.
->
-> Users who depend on DSL connectivity or require an immediately
-> available rollback option are advised to wait.
-
+> Vendor recovery requires appropriate equipment and a
+> compatible recovery image. The proprietary Orange
+> recovery image is not currently distributed.
 <!-- END-V04-SAFETY-NOTICE -->
 
 # OpenWrt for ZTE ZXHN H168N V3.5
@@ -34,34 +24,46 @@
 
 Giving older and inexpensive routers a second life through open-source software, and encouraging Linux, networking and embedded development in Egypt and the Arabic-speaking community.
 
-## v0.4.0-alpha.1 — Permanent flash installation and vendor recovery
+## v0.5.0 — Persistent Flash and RAM-only editions
 
-For the first time in this project, OpenWrt has been installed into the router's internal flash using the original Orange firmware upgrade interface. The installed flash matched the expected 8 MiB image byte for byte. Returning to Orange firmware was also physically tested through the bootloader emergency page, with factory data and original firmware payloads preserved.
+Experimental community pre-release, not official OpenWrt.
 
-**Experimental community pre-release; not yet officially supported by OpenWrt.** The firmware boots from internal flash, but configuration changes are currently stored in RAM and lost on reboot. Recovery currently requires serial access. Tested on one Orange Egypt H168N V3.5; other ISP variants and hardware revisions are unverified.
+The New Year release introduces persistent configuration,
+package installation, guarded firmware upgrades, working
+status LEDs and physical factory reset.
 
 | Feature | Status |
 | --- | --- |
 | Linux | 6.18.52 |
-| Internal flash boot | Working |
-| Web installation from tested Orange firmware | Working |
-| Ethernet | Four 100 Mbps ports; local TCP ~94 Mbps |
-| Wi-Fi | 2.4 GHz AP and wireless WAN tested |
-| LuCI | Working |
-| Bootloader, factory tag and calibration | Preserved |
-| Configuration persistence | Not supported in v0.4 |
-| DSL | Not supported |
+| Persistent flash installation | Working |
+| Writable overlay | 1,280 KiB |
+| LuCI sysupgrade | Tested on compatible development builds |
+| Ethernet | WAN and three LAN ports |
+| Wi-Fi | AP and wireless WAN |
+| WLAN button and LED | Working |
+| Factory reset | Working |
+| LuCI package manager | Working, with feed limitations |
+| RAM-only edition | Available |
+| DSL | Unsupported |
+| USB, extroot and WPS | Deferred |
 
-Available memory was approximately 20–23 MiB during normal installed-system testing. Ethernet results are local endpoint benchmarks, not routing or internet speed guarantees.
+RC2A was tested for 100 hours and 47 minutes of continuous
+operation. RC2B includes the permanently integrated
+factory reset handler.
+
+Tested on one Orange Egypt H168N V3.5.
+Other variants remain unverified.
 
 ## Downloads and documentation
 
 - [GitHub Releases](https://github.com/xeXistenZx/zte-h168n-openwrt/releases)
-- [Installation and recovery](releases/v0.4.0-alpha.1/INSTALL.md) · [العربية](releases/v0.4.0-alpha.1/INSTALL.ar.md)
-- [Release notes](releases/v0.4.0-alpha.1/RELEASE_NOTES.md) · [العربية](releases/v0.4.0-alpha.1/RELEASE_NOTES.ar.md)
-- [Known issues and roadmap](releases/v0.4.0-alpha.1/KNOWN-ISSUES.md) · [العربية](releases/v0.4.0-alpha.1/KNOWN-ISSUES.ar.md)
+- [Installation](releases/v0.5.0/INSTALL.md) · [العربية](releases/v0.5.0/INSTALL.ar.md)
+- [Release notes](releases/v0.5.0/RELEASE_NOTES.md) · [العربية](releases/v0.5.0/RELEASE_NOTES.ar.md)
+- [Recovery](releases/v0.5.0/RECOVERY.md)
+- [Known issues](releases/v0.5.0/KNOWN-ISSUES.md)
 
-Use only the matching release image and follow its instructions. Do not upload older RAM images, raw flash dumps, or unrelated firmware through the upgrade interface.
+Verify the image and read the recovery requirements before
+attempting permanent installation. Never flash a RAM-only image.
 
 ## Hardware
 
