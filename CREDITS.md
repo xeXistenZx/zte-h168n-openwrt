@@ -1,9 +1,5 @@
 # Credits, provenance and AI transparency
 
-## Human research and testing
-
-This independent community hardware-enablement project is based on real experiments on a borrowed ZTE ZXHN H168N V3.5 / V3.5.2, including UART RAM boot, Ethernet DSA mapping, throughput and memory measurements, and USB device enumeration. The release's claims refer to the **recorded tests**, not to general device certification. The project's owner and contributors are responsible for reviewing and validating changes; AI assistants did not independently run the physical tests.
-
 ## Upstream work
 
 - **OpenWrt** developers and contributors: build system, userspace, board support infrastructure and packages.
