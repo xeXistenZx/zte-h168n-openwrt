@@ -4,9 +4,9 @@
 
 > [!WARNING]
 > Experimental community firmware for the tested Orange
-> Egypt ZTE ZXHN H168N V3.5. Not an official OpenWrt release.
+> Egypt ZTE ZXHN H168N V3.5. Not an official OpenWrt release. Use only hardware you own or are authorised to modify.
 >
-> Do not install permanent firmware without a verified
+> Read the [recovery requirements](RECOVERY.md) first. Do not install permanent firmware without a verified
 > backup and a working recovery procedure.
 > DSL functionality is unsupported.
 
@@ -14,13 +14,13 @@
 
 | Image | Purpose |
 | --- | --- |
-| Flash-native | Native-format persistent firmware |
-| Flash-sysupgrade | Upgrading compatible H168N OpenWrt builds |
-| initramfs-RAM-ONLY | Temporary UART RAM boot |
+| `H168N-V35-v0.5-Flash-native.bin` | Native-format persistent firmware |
+| `H168N-V35-v0.5-Flash-sysupgrade.bin` | Upgrading compatible H168N OpenWrt builds |
+| `H168N-V35-v0.5-initramfs-RAM-ONLY.bin` | Temporary UART RAM boot |
 
-Verify all downloads against SHA256SUMS.
+[Download firmware](https://github.com/xeXistenZx/zte-h168n-openwrt/releases/tag/v0.5.0) and verify it against [SHA256SUMS](SHA256SUMS).
 
-On Linux, run:
+On Linux, with all three binaries and the checksum file in the same directory, run:
 
     sha256sum -c SHA256SUMS
 
@@ -107,4 +107,4 @@ use the RAM-only edition or remain on stock firmware.
 One Ethernet port is configured as WAN.
 The remaining three are LAN.
 
-See RECOVERY.md and KNOWN-ISSUES.md.
+See [recovery](RECOVERY.md) and [known issues](KNOWN-ISSUES.md).

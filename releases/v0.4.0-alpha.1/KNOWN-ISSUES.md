@@ -1,5 +1,7 @@
 # Known issues and next development milestones
 
+> Historical v0.4 limitations and proposals. This release was withdrawn; see [current roadmap](../../docs/ROADMAP.md).
+
 [العربية](KNOWN-ISSUES.ar.md)
 
 ## v0.4 limitations

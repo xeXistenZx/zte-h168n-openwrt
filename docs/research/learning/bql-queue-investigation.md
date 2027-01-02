@@ -1,5 +1,7 @@
 # Learning note: why 256 queues caused a surprising throughput problem
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 **Status:** observations and workaround verified in October 2026; ultimate driver root cause **not yet established**.
 
 ## The concepts in plain English

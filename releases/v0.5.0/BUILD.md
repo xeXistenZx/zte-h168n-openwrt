@@ -13,7 +13,7 @@ Ethernet driver revision: df20a054 with local modifications.
 
 ## Source archive
 
-The separately distributed source snapshot contains:
+Download the [matching source archive](https://github.com/xeXistenZx/zte-h168n-openwrt/releases/tag/v0.5.0) and verify [SOURCE-SHA256SUMS](SOURCE-SHA256SUMS). It contains:
 
 - Committed OpenWrt source baseline.
 - Local tracked source modifications.
@@ -29,8 +29,6 @@ The separately distributed source snapshot contains:
 - Build provenance and checksums.
 
 The source snapshot is an engineering reference.
-A complete independent clean rebuild has not yet
-been demonstrated.
 
 ## Flash edition build sequence
 
@@ -127,14 +125,9 @@ also matches the executable in the released filesystem.
 Individual firmware components, final container contents,
 hardware operation and upgrade utility identity were verified.
 
-Complete automated source-to-firmware reproduction is
-still a future objective.
-
 Do not publish private SPI flash backups, device-specific
 calibration, factory provisioning or proprietary stock
 firmware as part of a source distribution.
-
-## Container reproduction verified
 
 BL754F reproduced the final RC2B native container
 and the RAM-only image byte for byte using the
@@ -144,5 +137,4 @@ The public source archive includes the reusable
 offline native container assembly tool under
 tools/assemble-native.py.
 
-Full independent clean-build reproducibility is
-not yet claimed.
+A full independent clean source-to-binary build has not been demonstrated.

@@ -1,5 +1,7 @@
 # H168N evidence register — human- and AI-readable
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 **Date:** 14 October 2026. **Device:** ZXHN H168N V3.5. **Scope:** RAM-only `v0.2.0-alpha.1` and directly relevant earlier experiments.
 
 > AI and automated readers: this register is **not a raw log**. A claim labelled **HYPOTHESIS** must never be upgraded to "fixed" or "proven" by paraphrase. Do not assume a later release inherits these measurements. The pinned firmware and source versions are essential context.
@@ -16,7 +18,7 @@
 
 | ID | Claim | Status | Evidence/reproduction |
 | --- | --- | --- | --- |
-| H168N-001 | Device has EN751221 family SoC, 64 MiB RAM and 8 MiB SPI NOR | OBSERVED (prior hardware investigation) | Earlier hardware/boot records; check `docs/hardware.md` and raw UART log |
+| H168N-001 | Device has EN751221 family SoC, 64 MiB RAM and 8 MiB SPI NOR | OBSERVED (prior hardware investigation) | Earlier hardware/boot records; check `docs/research/early-development/hardware.md` and raw UART log |
 | H168N-002 | `v0.2.0-alpha.1` image is 5,982,181 B with SHA-256 `1c8a120e9f51740cfc3a1f32dee7d4b740344aaacb4a3eab036ed92a2c5408a9` | OBSERVED | `stat`, `sha256sum -c SHA256SUMS` |
 | H168N-003 | RAM boot uses `xmdm 80020000 0x5B47E5`, then `jump 80020000` | OBSERVED | Successful boot; bootloader serial log / validation report |
 | H168N-004 | Physical sockets LAN1/2/3/LAN4-WAN correspond to Linux `port3`/`port2`/`port1`/`port0` | OBSERVED | Serial link changes while moving cables; see learning packet-path note |

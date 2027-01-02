@@ -1,24 +1,25 @@
-# H168N development documentation
+# Documentation
 
-This directory records **how** the experimental ZTE ZXHN H168N V3.5 OpenWrt RAM-only port was developed, including unsuccessful experiments. It is intended to help future contributors avoid repeating work.
+[العربية](README.ar.md) · [Project home](../README.md)
 
-## Choose a starting point
+## Using v0.5.0
 
-| If you are interested in… | Read |
-| --- | --- |
-| The sequence of experiments and what each one taught us | [Experiment log](experiments.md) |
-| The Ethernet OOM, qdisc workaround, memory measurements, and 3.85 Mbps issue | [Ethernet and memory investigation](ethernet-memory-investigation.md) |
-| UART access, XMODEM, and safe RAM booting | [RAM boot and bootloader](bootloader-ram-boot.md) |
-| Board hardware, what is established, and what is still unknown | [Hardware findings](hardware.md) |
-| The existing brief project history and roadmap | [Development notes](development.md) |
+- [Install or upgrade](../releases/v0.5.0/INSTALL.md)
+- [Recovery and return to stock](../releases/v0.5.0/RECOVERY.md)
+- [Known issues and package compatibility](../releases/v0.5.0/KNOWN-ISSUES.md)
+- [Release notes and validation](../releases/v0.5.0/RELEASE_NOTES.md)
 
-## Evidence convention
+## Development
 
-- **Observed:** supported by a recorded test, boot log, command output, or measurement.
-- **Interpretation:** a plausible explanation consistent with observations, but not yet confirmed.
-- **Unverified:** requires a repeatable test, exact log, datasheet, or source review.
-- **Known regression/failure:** record it alongside successes rather than hiding it.
+- [Hardware reference](hardware.md)
+- [Build and source provenance for v0.5.0](../releases/v0.5.0/BUILD.md)
+- [Roadmap](ROADMAP.md)
+- [Research archive and learning notes](research/README.md)
 
-Values from different test builds are **not directly comparable** unless their configurations and test conditions match. Original terminal logs and screenshots should be attached or linked when available; this documentation does not recreate logs that were not preserved.
+The matching v0.5 source archive is distributed with the [release assets](https://github.com/xeXistenZx/zte-h168n-openwrt/releases/tag/v0.5.0). Root-level `config/`, `dts/`, `overlay/` and `patches/` are **early development material**, not the final v0.5 source. They remain at their original paths for historical reproducibility. Earlier version-specific source remains under `releases/`.
 
-**Safety:** This project is **RAM-only** on borrowed hardware. No installation to the original flash is supported or validated.
+## Earlier releases
+
+[v0.1a](https://github.com/xeXistenZx/zte-h168n-openwrt/releases/tag/v0.1a) · [v0.2](../releases/v0.2.0-alpha.1/RELEASE_NOTES.md) · [v0.3](../releases/v0.3.0-alpha.1/RELEASE_NOTES.md) · [v0.4 (withdrawn)](../releases/v0.4.0-alpha.1/RELEASE_NOTES.md)
+
+These documents describe their own versions only. Do not reuse historical boot sizes, packages, instructions or performance results for v0.5.

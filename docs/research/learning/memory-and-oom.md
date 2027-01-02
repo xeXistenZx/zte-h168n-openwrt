@@ -1,5 +1,7 @@
 # Learning note: 64 MiB RAM, slab memory and the OOM investigation
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 **Purpose:** explain observed memory behaviour without overstating the root cause.
 
 ## The vocabulary

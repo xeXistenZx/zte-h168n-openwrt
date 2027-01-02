@@ -1,5 +1,7 @@
 # EcoNet Ethernet: memory pressure and throughput investigation
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 **Platform:** ZTE ZXHN H168N V3.5 (EcoNet EN751221), 64 MiB RAM  
 **Scope:** Experimental OpenWrt RAM-only initramfs images; Linux 6.18-series development builds  
 **Status:** The memory workaround supports more stable testing. The throughput bottleneck and deeper memory behaviour are **not resolved**.

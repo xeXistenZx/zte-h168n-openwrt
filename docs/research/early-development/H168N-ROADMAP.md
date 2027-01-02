@@ -1,5 +1,7 @@
 # H168N OpenWrt roadmap — proposed, evidence-driven
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 **Updated:** 14 October 2026. **Status:** planning document; names below are *proposals*, not committed release dates or guarantees. Each step is gated by measurements and regression testing.
 
 ## Current milestone: v0.2.0-alpha.1 — integrated hardware enablement

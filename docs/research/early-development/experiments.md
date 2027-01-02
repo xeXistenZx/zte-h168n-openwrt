@@ -1,5 +1,7 @@
 # Experiment log: lessons from the H168N V3.5 port
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 This is a **retrospective summary**, not a reconstructed command-by-command journal. Dates and exact logs are supplied only when established. Entries indicate what was observed and why it mattered.
 
 ## 1. Gain access without altering the firmware

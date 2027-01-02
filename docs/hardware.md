@@ -1,28 +1,27 @@
-# Hardware findings and uncertainties
+# Hardware reference
 
-**Device under investigation:** ZTE ZXHN H168N V3.5 (Orange Egypt variant)
+Tested unit: ZTE ZXHN H168N V3.5, Orange Egypt. Other revisions, board colours and ISP variants are not validated.
 
-| Component | Evidence-backed finding | Remaining question |
+| Component | Tested hardware |
+| --- | --- |
+| SoC | EcoNet EN751221, MIPS 34Kc |
+| RAM | 64 MiB |
+| Flash | 8 MiB SPI NOR (Winbond W25Q64) |
+| Ethernet | Four Fast Ethernet sockets; v0.5 uses one WAN and three LAN |
+| Wireless | MediaTek MT7603 |
+| USB | Host port present; USB/extroot not included in v0.5 |
+| Serial | 3.3 V TTL UART, 115200 8N1, no flow control; verify pinout |
+| DSL | Unsupported by this OpenWrt port |
+
+## v0.5 Flash layout
+
+| Region | Start | Size |
 | --- | --- | --- |
-| Main SoC | EcoNet EN751221 family | Full board-specific hardware configuration |
-| DRAM | 64 MiB reported by boot environment | Detailed timing/configuration and usable regions |
-| Flash | 8 MiB Winbond W25Q64 SPI NOR identified | Linux controller integration, safe partition boundaries |
-| Serial console | UART bootloader accessible | Complete pinout documentation/photo |
-| Ethernet | Internal interface enumerates and exchanges traffic | CPU port, PHY/switch configuration, low throughput |
-| USB | USB CDC Ethernet network path tested | Hub stability and integrated USB support |
-| Wi-Fi | Not validated in this port | Chip identification, firmware and driver viability |
+| Bootloader | 0x000000 | 128 KiB |
+| Factory calibration | 0x020000 | 64 KiB |
+| Factory tag | 0x030000 | 64 KiB |
+| Kernel/native header | 0x040000 | 2,688 KiB |
+| SquashFS/rootfs partition | 0x2e0000 | 5,248 KiB |
+| Writable overlay (within rootfs) | 0x6c0000 | 1,280 KiB |
 
-## Firmware and Linux board description
-
-The experimental board DTS describes 64 MiB RAM, console selection, and GMAC enablement. It contains vestigial NAND declarations followed by `&nand { status = "disabled"; };`. Those NAND fragments are **not** a claim that this board uses NAND flash; the investigated board uses SPI NOR.
-
-The first release intentionally avoids enabling flash-write support. The DTS and image definition remain experimental and are not a flash-installation layout.
-
-## Questions for contributors
-
-- Are there EN751221 reference designs with comparable Ethernet datapath or CPU-facing switch port topology?
-- Does the vendor bootloader initialise networking hardware that Linux currently assumes is already configured?
-- Is an original GPL driver or hardware register reference available for this variant?
-- Can a working board provide comparative read-only switch/GDM/QDMA/PHY configuration dumps?
-
-Always separate measurements and vendor documentation from assumptions based on another model or revision.
+For the final image, rootfs_data is a child of rootfs, not additional flash. Factory data is device-specific; never distribute private backups or use another device's calibration. See [build details](../releases/v0.5.0/BUILD.md) and [recovery](../releases/v0.5.0/RECOVERY.md). The older [hardware findings](research/early-development/hardware.md) are historical.

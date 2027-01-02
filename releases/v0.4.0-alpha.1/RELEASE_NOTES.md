@@ -1,28 +1,7 @@
-<!-- V04-SAFETY-NOTICE -->
-> [!WARNING]
-> **Important notice — v0.4 experimental release**
->
-> Internal flash write protection was deliberately enabled during this
-> development stage to validate installation safety, flash integrity
-> and preservation of factory data before permitting runtime flash writes.
->
-> Configuration changes and installed packages are not retained after restarting.
->
-> Development of v0.4.1 is underway to enable persistent configuration
-> storage and package installation while maintaining protection
-> of critical factory regions.
->
-> Restoration to the original Orange firmware has been successfully tested
-> using the emergency recovery page and serial access.
-> However, the recovery image is not currently publicly available,
-> pending permission to redistribute the original firmware.
->
-> Users who depend on DSL connectivity or require an immediately
-> available rollback option are advised to wait.
-
-<!-- END-V04-SAFETY-NOTICE -->
-
 # v0.4.0-alpha.1 — Permanent flash installation and vendor recovery
+
+> [!WARNING]
+> Withdrawn: do not install v0.4. Ordinary upgrades and persistent settings are blocked. See [recovery](../v0.5.0/RECOVERY.md) and [current release](../v0.5.0/RELEASE_NOTES.md).
 
 [العربية](RELEASE_NOTES.ar.md)
 
@@ -50,4 +29,4 @@ SHA-256: `52e2260fb02fc7446c6c93543c21d151979303e76f05e53c22fb0861cbd0f291`
 
 The firmware is not an official OpenWrt image. Do not use ordinary sysupgrade for this image. See [installation](INSTALL.md) and [known issues](KNOWN-ISSUES.md).
 
-Thanks to upstream OpenWrt, Linux and CJ DeLisle. See [credits](../../CREDITS.md).
+Thanks to upstream OpenWrt, Linux and CJ DeLisle. See [credits](../../README.md#acknowledgements).

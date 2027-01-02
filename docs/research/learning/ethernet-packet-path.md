@@ -1,5 +1,7 @@
 # Learning note: where a packet goes in the H168N
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 **Audience:** OpenWrt users learning Linux network internals; kernel and DSA developers.  **Status:** explanatory architecture plus device-specific observations.
 
 ## The two very different packet journeys

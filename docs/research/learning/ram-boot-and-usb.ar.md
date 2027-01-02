@@ -1,5 +1,7 @@
 # شرح RAM boot وInitramfs وSquashFS وUSB
 
+> **سجل تاريخي:** خاص بالتجارب والإصدارات المبكرة؛ ليس دليل تثبيت v0.5. راجع [التوثيق الحالي](../../README.md).
+
 ## إحنا ليه بنشغّل النظام من RAM؟
 
 الراوتر اللي بنختبر عليه مستعار، وعليه **SPI NOR Flash حجمها 8 MiB** بنحاول نحافظ عليها من غير أي كتابة. الـ Bootloader الأصلي بيسمح نستقبل Kernel/Initramfs في RAM عن طريق UART/XMODEM ونشغّله. ده يخلي التجربة مؤقتة، لكن **مش معناه إن كل أوامر الـ Bootloader آمنة**.
@@ -50,4 +52,4 @@ sda: sda1
 
 قبل إضافة Wi-Fi وLuCI، لازم نوصل لاستقرار قابل للتكرار وRAM كفاية. الصورة الحالية مش ضمان إن كل الخدمات دي هتشتغل.
 
-[English original](ram-boot-and-usb.md) · [خطة التطوير](../H168N-ROADMAP.ar.md)
+[English original](ram-boot-and-usb.md) · [خطة التطوير](../early-development/H168N-ROADMAP.ar.md)

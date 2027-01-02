@@ -91,4 +91,4 @@ jump 80020000
 
 التجارب العملية أجراها الباحث/المساهمون. تم استخدام ChatGPT من OpenAI ومساعدات AI في المناقشات، تحليل مخرجات وكتابة/ترجمة التوثيق. الشكر لمطوري OpenWrt وLinux ولـ CJ DeLisle على كود [`econet_eth`](https://github.com/cjdelisle/econet_eth). AI ممكن تغلط، وأي ملاحظات أو إصلاحات مرحّب بيها جدًا.
 
-[شرح فني تفصيلي](../../docs/releases/v0.2.0-alpha.1-validation.ar.md) · [خطة التطوير](../../docs/H168N-ROADMAP.ar.md) · [التعاون والمساهمة](../../CONTRIBUTING.ar.md)
+[شرح فني تفصيلي](../../docs/research/validation/v0.2.0-alpha.1-validation.ar.md) · [خطة التطوير](../../docs/research/early-development/H168N-ROADMAP.ar.md) · [التعاون والمساهمة](../../README.ar.md#المساهمة)

@@ -1,5 +1,7 @@
 # UART bootloader and RAM-only testing
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 The H168N V3.5 provided an accessible UART bootloader with a `bldr>` command prompt. This allowed experiments **without replacing the original firmware**.
 
 ## Established in prior sessions

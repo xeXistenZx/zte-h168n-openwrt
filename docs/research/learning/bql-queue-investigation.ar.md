@@ -1,5 +1,7 @@
 # قصة 256 TX queues وBQL — ليه TCP كان بطيء؟
 
+> **سجل تاريخي:** خاص بالتجارب والإصدارات المبكرة؛ ليس دليل تثبيت v0.5. راجع [التوثيق الحالي](../../README.md).
+
 **الحالة:** اكتشفنا Workaround شغال في أكتوبر 2026. **لكن السبب البرمجي الأساسي لسه مش مؤكد.**
 
 ## المصطلحات الأول
@@ -51,4 +53,4 @@ done | sort -n | uniq -c
 - نعمل Patch صغير لـ TX completion accounting إذا مراجعة الكود أثبتت خلل، ونقارن Before/After بنفس الملف ونفس Port.
 - نوثق الفشل والنجاح والـ Logs، وما نخلطش فرضية مع سبب مؤكد.
 
-[مرجع Linux networking API](https://www.kernel.org/doc/html/latest/networking/kapi.html) · [English original](bql-queue-investigation.md) · [خطة التجارب](../H168N-ROADMAP.ar.md)
+[مرجع Linux networking API](https://www.kernel.org/doc/html/latest/networking/kapi.html) · [English original](bql-queue-investigation.md) · [خطة التجارب](../early-development/H168N-ROADMAP.ar.md)

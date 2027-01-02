@@ -1,5 +1,7 @@
 # شرح الذاكرة والـ OOM — إزاي راوتر 64 MiB ينهار وقت الإقلاع؟
 
+> **سجل تاريخي:** خاص بالتجارب والإصدارات المبكرة؛ ليس دليل تثبيت v0.5. راجع [التوثيق الحالي](../../README.md).
+
 ## معاني بعض الأرقام
 
 - **Physical RAM:** الرامات الفعلية في الراوتر: **64 MiB**.
@@ -43,4 +45,4 @@ SUnreclaim:   11660 kB
 - نراجع per-slab-cache metrics بحذر بدل ما نستنتج حجم ذاكرة كامل من عدادات جزئية.
 - نقيس سرعة TCP وPing والـ drops جنب RAM عشان تحسين الذاكرة ما يبقاش على حساب الشبكة.
 
-[English original](memory-and-oom.md) · [سجل الأدلة](../H168N-EVIDENCE-REGISTER.ar.md)
+[English original](memory-and-oom.md) · [سجل الأدلة](../early-development/H168N-EVIDENCE-REGISTER.ar.md)

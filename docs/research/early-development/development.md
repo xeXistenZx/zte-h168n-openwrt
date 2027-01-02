@@ -1,5 +1,7 @@
 # H168N V3.5 development notes
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 ## Hardware and boot environment
 
 - ZTE ZXHN H168N V3.5, Orange Egypt variant

@@ -1,31 +1,15 @@
 # Recovery and return to stock
 
-Returning to the original Orange firmware was physically
-demonstrated earlier in the project using UART access
-and the bootloader emergency web page.
+[العربية](RECOVERY.ar.md)
 
-The tested recovery workflow requires a compatible stock
-recovery image and appropriate recovery equipment.
+> [!WARNING]
+> Before permanent installation, have a verified private backup, a compatible recovery image and working recovery equipment. If you cannot establish recovery, stay on stock or use the temporary RAM-only edition.
 
-The proprietary Orange recovery image is not distributed.
-Permission to redistribute it is pending.
+Returning to Orange stock firmware was demonstrated earlier using UART and the bootloader emergency web page. The compatible proprietary Orange recovery image is not distributed; permission is pending. No serial-free method has been established. Reset/WPS cannot be assumed to open the vendor emergency page.
 
-Do not assume that pressing Reset or WPS will activate
-the vendor bootloader emergency web page.
+- **Factory reset:** deletes OpenWrt configuration and installed packages, not the firmware itself.
+- **RAM-only:** reboot normally returns to the existing flash firmware.
+- **Withdrawn v0.4:** ordinary sysupgrade is unsupported. If you already installed it, [open an issue](https://github.com/xeXistenZx/zte-h168n-openwrt/issues) before trying unverified flash writes.
+- **Stock restoration:** never upload a raw full-chip dump through a web upgrade page or use ordinary sysupgrade for stock restoration. Keep device-specific bootloader, calibration and provisioning data private. The earlier Orange recovery restored the firmware payloads but regenerated settings; a byte-identical stock restore was not demonstrated.
 
-The OpenWrt factory reset deletes configuration and
-installed packages. It does not restore vendor firmware.
-
-The RAM-only edition does not provide a firmware installer.
-It normally returns to the previously installed flash
-firmware after reboot.
-
-Do not upload raw full-chip flash dumps to a web upgrade
-page. Preserve your own bootloader, calibration and
-factory provisioning data.
-
-If you installed the withdrawn v0.4 release and cannot
-upgrade or return to stock, open a GitHub issue before
-attempting any unverified flash-write procedures.
-
-No universal serial-free recovery procedure is claimed.
+[Installation guide](INSTALL.md)

@@ -1,5 +1,7 @@
 # Learning note: RAM-only booting, initramfs, SquashFS and USB
 
+> **Historical record:** Early development and release-specific observations; not current v0.5 instructions. See the [current documentation](../../README.md).
+
 ## Why RAM-only?
 
 The tested H168N is borrowed. Its original **8 MiB SPI NOR flash** is intentionally untouched. The existing bootloader can accept a kernel image into RAM and execute it, allowing Linux and OpenWrt driver experimentation without committing changes to nonvolatile firmware. This does **not** make every possible RAM command safe; only use the validated load/jump path.

@@ -158,5 +158,5 @@ The reported hardware experiments and measurements were performed by the human p
 
 Thanks to OpenWrt and Linux contributors and to **CJ DeLisle** for the upstream [`econet_eth`](https://github.com/cjdelisle/econet_eth) driver. Attribution does not imply endorsement.
 
-We welcome bug reports, corrections to measurements, technical review, translations, patch contributions and repeatable tests. See [CONTRIBUTING.md](../../CONTRIBUTING.md), [CREDITS.md](../../CREDITS.md) and [Arabic release notes](RELEASE_NOTES.ar.md). Genuine terminal screenshots are planned; see [screenshot instructions](../../docs/SCREENSHOTS.md).
+We welcome bug reports, corrections to measurements, technical review, translations, patch contributions and repeatable tests. See [contribution guidance](../../README.md#contributing), [acknowledgements](../../README.md#acknowledgements) and [Arabic release notes](RELEASE_NOTES.ar.md). Genuine terminal screenshots are planned; see [screenshot instructions](../../assets/screenshots/README.md).
 <!-- /H168N-RELEASE-AI-CREDITS-v1 -->
